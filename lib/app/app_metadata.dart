@@ -1,5 +1,5 @@
 class AppMetadata {
   const AppMetadata._();
 
-  static const version = '0.6.2+1';
+  static const version = '0.7.0+1';
 }

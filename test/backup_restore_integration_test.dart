@@ -518,7 +518,7 @@ class _RestoreHarness {
     final checksum = await sha256.bind(extracted.openRead()).first;
     final manifest = BackupManifest(
       formatVersion: 1,
-      schemaVersion: 6,
+      schemaVersion: AppDatabase.currentSchemaVersion + 1,
       applicationVersion: '99.0.0',
       createdAtUtc: now,
       type: BackupType.manual,

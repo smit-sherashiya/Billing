@@ -44,6 +44,13 @@ void main() {
     );
   });
 
+  test('suspended licence routes to restricted access', () {
+    expect(
+      resolver.resolve(snapshot(licenseStatus: LicenseStatus.suspended)),
+      StartupDestination.licenseRestricted,
+    );
+  });
+
   test('network-unavailable licence routes to restricted access', () {
     expect(
       resolver.resolve(

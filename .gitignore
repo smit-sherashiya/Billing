@@ -75,6 +75,15 @@ CMakeUserPresets.json
 .vs/
 *.user
 
+# Phase 7 licence server local state and generated secrets
+license_server/.dev.vars*
+license_server/.wrangler/
+license_server/node_modules/
+license_server/coverage/
+license_server/dist/
+license_server/generated_secrets/
+license_server/wrangler.deploy.jsonc
+
 # Symbolication related
 app.*.symbols
 

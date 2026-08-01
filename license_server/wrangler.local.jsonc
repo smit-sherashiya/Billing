@@ -1,0 +1,28 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "dreamt-billing-license-local-only",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-01",
+  "workers_dev": false,
+  "vars": {
+    "PRODUCT_ID": "dreamt_billing",
+    "SIGNING_KEY_ID": "local-development-key",
+    "MINIMUM_SUPPORTED_APP_VERSION": "0.7.0"
+  },
+  "secrets": {
+    "required": [
+      "LICENSE_SIGNING_PRIVATE_JWK",
+      "ACTIVATION_CODE_PEPPER",
+      "ADMIN_API_TOKEN"
+    ]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "dreamt-billing-license-local",
+      "database_id": "local",
+      "preview_database_id": "local",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

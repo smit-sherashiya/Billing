@@ -618,6 +618,106 @@ class $LicenceCacheTable extends LicenceCache
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _signedPayloadMeta = const VerificationMeta(
+    'signedPayload',
+  );
+  @override
+  late final GeneratedColumn<String> signedPayload = GeneratedColumn<String>(
+    'signed_payload',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _signedSignatureMeta = const VerificationMeta(
+    'signedSignature',
+  );
+  @override
+  late final GeneratedColumn<String> signedSignature = GeneratedColumn<String>(
+    'signed_signature',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _signingKeyIdMeta = const VerificationMeta(
+    'signingKeyId',
+  );
+  @override
+  late final GeneratedColumn<String> signingKeyId = GeneratedColumn<String>(
+    'signing_key_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _offlineValidUntilMeta = const VerificationMeta(
+    'offlineValidUntil',
+  );
+  @override
+  late final GeneratedColumn<DateTime> offlineValidUntil =
+      GeneratedColumn<DateTime>(
+        'offline_valid_until',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _lastTrustedServerTimeMeta =
+      const VerificationMeta('lastTrustedServerTime');
+  @override
+  late final GeneratedColumn<DateTime> lastTrustedServerTime =
+      GeneratedColumn<DateTime>(
+        'last_trusted_server_time',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _lastAcceptedLocalTimeMeta =
+      const VerificationMeta('lastAcceptedLocalTime');
+  @override
+  late final GeneratedColumn<DateTime> lastAcceptedLocalTime =
+      GeneratedColumn<DateTime>(
+        'last_accepted_local_time',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _tokenVersionMeta = const VerificationMeta(
+    'tokenVersion',
+  );
+  @override
+  late final GeneratedColumn<int> tokenVersion = GeneratedColumn<int>(
+    'token_version',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _minimumSupportedAppVersionMeta =
+      const VerificationMeta('minimumSupportedAppVersion');
+  @override
+  late final GeneratedColumn<String> minimumSupportedAppVersion =
+      GeneratedColumn<String>(
+        'minimum_supported_app_version',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _tokenIdMeta = const VerificationMeta(
+    'tokenId',
+  );
+  @override
+  late final GeneratedColumn<String> tokenId = GeneratedColumn<String>(
+    'token_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _updatedAtMeta = const VerificationMeta(
     'updatedAt',
   );
@@ -639,6 +739,15 @@ class $LicenceCacheTable extends LicenceCache
     activationDate,
     lastValidationDate,
     lastErrorCode,
+    signedPayload,
+    signedSignature,
+    signingKeyId,
+    offlineValidUntil,
+    lastTrustedServerTime,
+    lastAcceptedLocalTime,
+    tokenVersion,
+    minimumSupportedAppVersion,
+    tokenId,
     updatedAt,
   ];
   @override
@@ -724,6 +833,84 @@ class $LicenceCacheTable extends LicenceCache
         ),
       );
     }
+    if (data.containsKey('signed_payload')) {
+      context.handle(
+        _signedPayloadMeta,
+        signedPayload.isAcceptableOrUnknown(
+          data['signed_payload']!,
+          _signedPayloadMeta,
+        ),
+      );
+    }
+    if (data.containsKey('signed_signature')) {
+      context.handle(
+        _signedSignatureMeta,
+        signedSignature.isAcceptableOrUnknown(
+          data['signed_signature']!,
+          _signedSignatureMeta,
+        ),
+      );
+    }
+    if (data.containsKey('signing_key_id')) {
+      context.handle(
+        _signingKeyIdMeta,
+        signingKeyId.isAcceptableOrUnknown(
+          data['signing_key_id']!,
+          _signingKeyIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('offline_valid_until')) {
+      context.handle(
+        _offlineValidUntilMeta,
+        offlineValidUntil.isAcceptableOrUnknown(
+          data['offline_valid_until']!,
+          _offlineValidUntilMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_trusted_server_time')) {
+      context.handle(
+        _lastTrustedServerTimeMeta,
+        lastTrustedServerTime.isAcceptableOrUnknown(
+          data['last_trusted_server_time']!,
+          _lastTrustedServerTimeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_accepted_local_time')) {
+      context.handle(
+        _lastAcceptedLocalTimeMeta,
+        lastAcceptedLocalTime.isAcceptableOrUnknown(
+          data['last_accepted_local_time']!,
+          _lastAcceptedLocalTimeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('token_version')) {
+      context.handle(
+        _tokenVersionMeta,
+        tokenVersion.isAcceptableOrUnknown(
+          data['token_version']!,
+          _tokenVersionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('minimum_supported_app_version')) {
+      context.handle(
+        _minimumSupportedAppVersionMeta,
+        minimumSupportedAppVersion.isAcceptableOrUnknown(
+          data['minimum_supported_app_version']!,
+          _minimumSupportedAppVersionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('token_id')) {
+      context.handle(
+        _tokenIdMeta,
+        tokenId.isAcceptableOrUnknown(data['token_id']!, _tokenIdMeta),
+      );
+    }
     if (data.containsKey('updated_at')) {
       context.handle(
         _updatedAtMeta,
@@ -773,6 +960,42 @@ class $LicenceCacheTable extends LicenceCache
         DriftSqlType.string,
         data['${effectivePrefix}last_error_code'],
       ),
+      signedPayload: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}signed_payload'],
+      ),
+      signedSignature: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}signed_signature'],
+      ),
+      signingKeyId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}signing_key_id'],
+      ),
+      offlineValidUntil: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}offline_valid_until'],
+      ),
+      lastTrustedServerTime: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_trusted_server_time'],
+      ),
+      lastAcceptedLocalTime: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_accepted_local_time'],
+      ),
+      tokenVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}token_version'],
+      ),
+      minimumSupportedAppVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}minimum_supported_app_version'],
+      ),
+      tokenId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}token_id'],
+      ),
       updatedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}updated_at'],
@@ -796,6 +1019,15 @@ class LicenceCacheData extends DataClass
   final DateTime? activationDate;
   final DateTime? lastValidationDate;
   final String? lastErrorCode;
+  final String? signedPayload;
+  final String? signedSignature;
+  final String? signingKeyId;
+  final DateTime? offlineValidUntil;
+  final DateTime? lastTrustedServerTime;
+  final DateTime? lastAcceptedLocalTime;
+  final int? tokenVersion;
+  final String? minimumSupportedAppVersion;
+  final String? tokenId;
   final DateTime updatedAt;
   const LicenceCacheData({
     required this.id,
@@ -806,6 +1038,15 @@ class LicenceCacheData extends DataClass
     this.activationDate,
     this.lastValidationDate,
     this.lastErrorCode,
+    this.signedPayload,
+    this.signedSignature,
+    this.signingKeyId,
+    this.offlineValidUntil,
+    this.lastTrustedServerTime,
+    this.lastAcceptedLocalTime,
+    this.tokenVersion,
+    this.minimumSupportedAppVersion,
+    this.tokenId,
     required this.updatedAt,
   });
   @override
@@ -827,6 +1068,39 @@ class LicenceCacheData extends DataClass
     if (!nullToAbsent || lastErrorCode != null) {
       map['last_error_code'] = Variable<String>(lastErrorCode);
     }
+    if (!nullToAbsent || signedPayload != null) {
+      map['signed_payload'] = Variable<String>(signedPayload);
+    }
+    if (!nullToAbsent || signedSignature != null) {
+      map['signed_signature'] = Variable<String>(signedSignature);
+    }
+    if (!nullToAbsent || signingKeyId != null) {
+      map['signing_key_id'] = Variable<String>(signingKeyId);
+    }
+    if (!nullToAbsent || offlineValidUntil != null) {
+      map['offline_valid_until'] = Variable<DateTime>(offlineValidUntil);
+    }
+    if (!nullToAbsent || lastTrustedServerTime != null) {
+      map['last_trusted_server_time'] = Variable<DateTime>(
+        lastTrustedServerTime,
+      );
+    }
+    if (!nullToAbsent || lastAcceptedLocalTime != null) {
+      map['last_accepted_local_time'] = Variable<DateTime>(
+        lastAcceptedLocalTime,
+      );
+    }
+    if (!nullToAbsent || tokenVersion != null) {
+      map['token_version'] = Variable<int>(tokenVersion);
+    }
+    if (!nullToAbsent || minimumSupportedAppVersion != null) {
+      map['minimum_supported_app_version'] = Variable<String>(
+        minimumSupportedAppVersion,
+      );
+    }
+    if (!nullToAbsent || tokenId != null) {
+      map['token_id'] = Variable<String>(tokenId);
+    }
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
   }
@@ -847,6 +1121,34 @@ class LicenceCacheData extends DataClass
       lastErrorCode: lastErrorCode == null && nullToAbsent
           ? const Value.absent()
           : Value(lastErrorCode),
+      signedPayload: signedPayload == null && nullToAbsent
+          ? const Value.absent()
+          : Value(signedPayload),
+      signedSignature: signedSignature == null && nullToAbsent
+          ? const Value.absent()
+          : Value(signedSignature),
+      signingKeyId: signingKeyId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(signingKeyId),
+      offlineValidUntil: offlineValidUntil == null && nullToAbsent
+          ? const Value.absent()
+          : Value(offlineValidUntil),
+      lastTrustedServerTime: lastTrustedServerTime == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastTrustedServerTime),
+      lastAcceptedLocalTime: lastAcceptedLocalTime == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastAcceptedLocalTime),
+      tokenVersion: tokenVersion == null && nullToAbsent
+          ? const Value.absent()
+          : Value(tokenVersion),
+      minimumSupportedAppVersion:
+          minimumSupportedAppVersion == null && nullToAbsent
+          ? const Value.absent()
+          : Value(minimumSupportedAppVersion),
+      tokenId: tokenId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(tokenId),
       updatedAt: Value(updatedAt),
     );
   }
@@ -871,6 +1173,23 @@ class LicenceCacheData extends DataClass
         json['lastValidationDate'],
       ),
       lastErrorCode: serializer.fromJson<String?>(json['lastErrorCode']),
+      signedPayload: serializer.fromJson<String?>(json['signedPayload']),
+      signedSignature: serializer.fromJson<String?>(json['signedSignature']),
+      signingKeyId: serializer.fromJson<String?>(json['signingKeyId']),
+      offlineValidUntil: serializer.fromJson<DateTime?>(
+        json['offlineValidUntil'],
+      ),
+      lastTrustedServerTime: serializer.fromJson<DateTime?>(
+        json['lastTrustedServerTime'],
+      ),
+      lastAcceptedLocalTime: serializer.fromJson<DateTime?>(
+        json['lastAcceptedLocalTime'],
+      ),
+      tokenVersion: serializer.fromJson<int?>(json['tokenVersion']),
+      minimumSupportedAppVersion: serializer.fromJson<String?>(
+        json['minimumSupportedAppVersion'],
+      ),
+      tokenId: serializer.fromJson<String?>(json['tokenId']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
   }
@@ -890,6 +1209,21 @@ class LicenceCacheData extends DataClass
       'activationDate': serializer.toJson<DateTime?>(activationDate),
       'lastValidationDate': serializer.toJson<DateTime?>(lastValidationDate),
       'lastErrorCode': serializer.toJson<String?>(lastErrorCode),
+      'signedPayload': serializer.toJson<String?>(signedPayload),
+      'signedSignature': serializer.toJson<String?>(signedSignature),
+      'signingKeyId': serializer.toJson<String?>(signingKeyId),
+      'offlineValidUntil': serializer.toJson<DateTime?>(offlineValidUntil),
+      'lastTrustedServerTime': serializer.toJson<DateTime?>(
+        lastTrustedServerTime,
+      ),
+      'lastAcceptedLocalTime': serializer.toJson<DateTime?>(
+        lastAcceptedLocalTime,
+      ),
+      'tokenVersion': serializer.toJson<int?>(tokenVersion),
+      'minimumSupportedAppVersion': serializer.toJson<String?>(
+        minimumSupportedAppVersion,
+      ),
+      'tokenId': serializer.toJson<String?>(tokenId),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
   }
@@ -903,6 +1237,15 @@ class LicenceCacheData extends DataClass
     Value<DateTime?> activationDate = const Value.absent(),
     Value<DateTime?> lastValidationDate = const Value.absent(),
     Value<String?> lastErrorCode = const Value.absent(),
+    Value<String?> signedPayload = const Value.absent(),
+    Value<String?> signedSignature = const Value.absent(),
+    Value<String?> signingKeyId = const Value.absent(),
+    Value<DateTime?> offlineValidUntil = const Value.absent(),
+    Value<DateTime?> lastTrustedServerTime = const Value.absent(),
+    Value<DateTime?> lastAcceptedLocalTime = const Value.absent(),
+    Value<int?> tokenVersion = const Value.absent(),
+    Value<String?> minimumSupportedAppVersion = const Value.absent(),
+    Value<String?> tokenId = const Value.absent(),
     DateTime? updatedAt,
   }) => LicenceCacheData(
     id: id ?? this.id,
@@ -921,6 +1264,27 @@ class LicenceCacheData extends DataClass
     lastErrorCode: lastErrorCode.present
         ? lastErrorCode.value
         : this.lastErrorCode,
+    signedPayload: signedPayload.present
+        ? signedPayload.value
+        : this.signedPayload,
+    signedSignature: signedSignature.present
+        ? signedSignature.value
+        : this.signedSignature,
+    signingKeyId: signingKeyId.present ? signingKeyId.value : this.signingKeyId,
+    offlineValidUntil: offlineValidUntil.present
+        ? offlineValidUntil.value
+        : this.offlineValidUntil,
+    lastTrustedServerTime: lastTrustedServerTime.present
+        ? lastTrustedServerTime.value
+        : this.lastTrustedServerTime,
+    lastAcceptedLocalTime: lastAcceptedLocalTime.present
+        ? lastAcceptedLocalTime.value
+        : this.lastAcceptedLocalTime,
+    tokenVersion: tokenVersion.present ? tokenVersion.value : this.tokenVersion,
+    minimumSupportedAppVersion: minimumSupportedAppVersion.present
+        ? minimumSupportedAppVersion.value
+        : this.minimumSupportedAppVersion,
+    tokenId: tokenId.present ? tokenId.value : this.tokenId,
     updatedAt: updatedAt ?? this.updatedAt,
   );
   LicenceCacheData copyWithCompanion(LicenceCacheCompanion data) {
@@ -945,6 +1309,31 @@ class LicenceCacheData extends DataClass
       lastErrorCode: data.lastErrorCode.present
           ? data.lastErrorCode.value
           : this.lastErrorCode,
+      signedPayload: data.signedPayload.present
+          ? data.signedPayload.value
+          : this.signedPayload,
+      signedSignature: data.signedSignature.present
+          ? data.signedSignature.value
+          : this.signedSignature,
+      signingKeyId: data.signingKeyId.present
+          ? data.signingKeyId.value
+          : this.signingKeyId,
+      offlineValidUntil: data.offlineValidUntil.present
+          ? data.offlineValidUntil.value
+          : this.offlineValidUntil,
+      lastTrustedServerTime: data.lastTrustedServerTime.present
+          ? data.lastTrustedServerTime.value
+          : this.lastTrustedServerTime,
+      lastAcceptedLocalTime: data.lastAcceptedLocalTime.present
+          ? data.lastAcceptedLocalTime.value
+          : this.lastAcceptedLocalTime,
+      tokenVersion: data.tokenVersion.present
+          ? data.tokenVersion.value
+          : this.tokenVersion,
+      minimumSupportedAppVersion: data.minimumSupportedAppVersion.present
+          ? data.minimumSupportedAppVersion.value
+          : this.minimumSupportedAppVersion,
+      tokenId: data.tokenId.present ? data.tokenId.value : this.tokenId,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
   }
@@ -960,6 +1349,15 @@ class LicenceCacheData extends DataClass
           ..write('activationDate: $activationDate, ')
           ..write('lastValidationDate: $lastValidationDate, ')
           ..write('lastErrorCode: $lastErrorCode, ')
+          ..write('signedPayload: $signedPayload, ')
+          ..write('signedSignature: $signedSignature, ')
+          ..write('signingKeyId: $signingKeyId, ')
+          ..write('offlineValidUntil: $offlineValidUntil, ')
+          ..write('lastTrustedServerTime: $lastTrustedServerTime, ')
+          ..write('lastAcceptedLocalTime: $lastAcceptedLocalTime, ')
+          ..write('tokenVersion: $tokenVersion, ')
+          ..write('minimumSupportedAppVersion: $minimumSupportedAppVersion, ')
+          ..write('tokenId: $tokenId, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
@@ -975,6 +1373,15 @@ class LicenceCacheData extends DataClass
     activationDate,
     lastValidationDate,
     lastErrorCode,
+    signedPayload,
+    signedSignature,
+    signingKeyId,
+    offlineValidUntil,
+    lastTrustedServerTime,
+    lastAcceptedLocalTime,
+    tokenVersion,
+    minimumSupportedAppVersion,
+    tokenId,
     updatedAt,
   );
   @override
@@ -989,6 +1396,15 @@ class LicenceCacheData extends DataClass
           other.activationDate == this.activationDate &&
           other.lastValidationDate == this.lastValidationDate &&
           other.lastErrorCode == this.lastErrorCode &&
+          other.signedPayload == this.signedPayload &&
+          other.signedSignature == this.signedSignature &&
+          other.signingKeyId == this.signingKeyId &&
+          other.offlineValidUntil == this.offlineValidUntil &&
+          other.lastTrustedServerTime == this.lastTrustedServerTime &&
+          other.lastAcceptedLocalTime == this.lastAcceptedLocalTime &&
+          other.tokenVersion == this.tokenVersion &&
+          other.minimumSupportedAppVersion == this.minimumSupportedAppVersion &&
+          other.tokenId == this.tokenId &&
           other.updatedAt == this.updatedAt);
 }
 
@@ -1001,6 +1417,15 @@ class LicenceCacheCompanion extends UpdateCompanion<LicenceCacheData> {
   final Value<DateTime?> activationDate;
   final Value<DateTime?> lastValidationDate;
   final Value<String?> lastErrorCode;
+  final Value<String?> signedPayload;
+  final Value<String?> signedSignature;
+  final Value<String?> signingKeyId;
+  final Value<DateTime?> offlineValidUntil;
+  final Value<DateTime?> lastTrustedServerTime;
+  final Value<DateTime?> lastAcceptedLocalTime;
+  final Value<int?> tokenVersion;
+  final Value<String?> minimumSupportedAppVersion;
+  final Value<String?> tokenId;
   final Value<DateTime> updatedAt;
   const LicenceCacheCompanion({
     this.id = const Value.absent(),
@@ -1011,6 +1436,15 @@ class LicenceCacheCompanion extends UpdateCompanion<LicenceCacheData> {
     this.activationDate = const Value.absent(),
     this.lastValidationDate = const Value.absent(),
     this.lastErrorCode = const Value.absent(),
+    this.signedPayload = const Value.absent(),
+    this.signedSignature = const Value.absent(),
+    this.signingKeyId = const Value.absent(),
+    this.offlineValidUntil = const Value.absent(),
+    this.lastTrustedServerTime = const Value.absent(),
+    this.lastAcceptedLocalTime = const Value.absent(),
+    this.tokenVersion = const Value.absent(),
+    this.minimumSupportedAppVersion = const Value.absent(),
+    this.tokenId = const Value.absent(),
     this.updatedAt = const Value.absent(),
   });
   LicenceCacheCompanion.insert({
@@ -1022,6 +1456,15 @@ class LicenceCacheCompanion extends UpdateCompanion<LicenceCacheData> {
     this.activationDate = const Value.absent(),
     this.lastValidationDate = const Value.absent(),
     this.lastErrorCode = const Value.absent(),
+    this.signedPayload = const Value.absent(),
+    this.signedSignature = const Value.absent(),
+    this.signingKeyId = const Value.absent(),
+    this.offlineValidUntil = const Value.absent(),
+    this.lastTrustedServerTime = const Value.absent(),
+    this.lastAcceptedLocalTime = const Value.absent(),
+    this.tokenVersion = const Value.absent(),
+    this.minimumSupportedAppVersion = const Value.absent(),
+    this.tokenId = const Value.absent(),
     required DateTime updatedAt,
   }) : licenceIdentifier = Value(licenceIdentifier),
        status = Value(status),
@@ -1037,6 +1480,15 @@ class LicenceCacheCompanion extends UpdateCompanion<LicenceCacheData> {
     Expression<DateTime>? activationDate,
     Expression<DateTime>? lastValidationDate,
     Expression<String>? lastErrorCode,
+    Expression<String>? signedPayload,
+    Expression<String>? signedSignature,
+    Expression<String>? signingKeyId,
+    Expression<DateTime>? offlineValidUntil,
+    Expression<DateTime>? lastTrustedServerTime,
+    Expression<DateTime>? lastAcceptedLocalTime,
+    Expression<int>? tokenVersion,
+    Expression<String>? minimumSupportedAppVersion,
+    Expression<String>? tokenId,
     Expression<DateTime>? updatedAt,
   }) {
     return RawValuesInsertable({
@@ -1051,6 +1503,18 @@ class LicenceCacheCompanion extends UpdateCompanion<LicenceCacheData> {
       if (lastValidationDate != null)
         'last_validation_date': lastValidationDate,
       if (lastErrorCode != null) 'last_error_code': lastErrorCode,
+      if (signedPayload != null) 'signed_payload': signedPayload,
+      if (signedSignature != null) 'signed_signature': signedSignature,
+      if (signingKeyId != null) 'signing_key_id': signingKeyId,
+      if (offlineValidUntil != null) 'offline_valid_until': offlineValidUntil,
+      if (lastTrustedServerTime != null)
+        'last_trusted_server_time': lastTrustedServerTime,
+      if (lastAcceptedLocalTime != null)
+        'last_accepted_local_time': lastAcceptedLocalTime,
+      if (tokenVersion != null) 'token_version': tokenVersion,
+      if (minimumSupportedAppVersion != null)
+        'minimum_supported_app_version': minimumSupportedAppVersion,
+      if (tokenId != null) 'token_id': tokenId,
       if (updatedAt != null) 'updated_at': updatedAt,
     });
   }
@@ -1064,6 +1528,15 @@ class LicenceCacheCompanion extends UpdateCompanion<LicenceCacheData> {
     Value<DateTime?>? activationDate,
     Value<DateTime?>? lastValidationDate,
     Value<String?>? lastErrorCode,
+    Value<String?>? signedPayload,
+    Value<String?>? signedSignature,
+    Value<String?>? signingKeyId,
+    Value<DateTime?>? offlineValidUntil,
+    Value<DateTime?>? lastTrustedServerTime,
+    Value<DateTime?>? lastAcceptedLocalTime,
+    Value<int?>? tokenVersion,
+    Value<String?>? minimumSupportedAppVersion,
+    Value<String?>? tokenId,
     Value<DateTime>? updatedAt,
   }) {
     return LicenceCacheCompanion(
@@ -1077,6 +1550,18 @@ class LicenceCacheCompanion extends UpdateCompanion<LicenceCacheData> {
       activationDate: activationDate ?? this.activationDate,
       lastValidationDate: lastValidationDate ?? this.lastValidationDate,
       lastErrorCode: lastErrorCode ?? this.lastErrorCode,
+      signedPayload: signedPayload ?? this.signedPayload,
+      signedSignature: signedSignature ?? this.signedSignature,
+      signingKeyId: signingKeyId ?? this.signingKeyId,
+      offlineValidUntil: offlineValidUntil ?? this.offlineValidUntil,
+      lastTrustedServerTime:
+          lastTrustedServerTime ?? this.lastTrustedServerTime,
+      lastAcceptedLocalTime:
+          lastAcceptedLocalTime ?? this.lastAcceptedLocalTime,
+      tokenVersion: tokenVersion ?? this.tokenVersion,
+      minimumSupportedAppVersion:
+          minimumSupportedAppVersion ?? this.minimumSupportedAppVersion,
+      tokenId: tokenId ?? this.tokenId,
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }
@@ -1114,6 +1599,39 @@ class LicenceCacheCompanion extends UpdateCompanion<LicenceCacheData> {
     if (lastErrorCode.present) {
       map['last_error_code'] = Variable<String>(lastErrorCode.value);
     }
+    if (signedPayload.present) {
+      map['signed_payload'] = Variable<String>(signedPayload.value);
+    }
+    if (signedSignature.present) {
+      map['signed_signature'] = Variable<String>(signedSignature.value);
+    }
+    if (signingKeyId.present) {
+      map['signing_key_id'] = Variable<String>(signingKeyId.value);
+    }
+    if (offlineValidUntil.present) {
+      map['offline_valid_until'] = Variable<DateTime>(offlineValidUntil.value);
+    }
+    if (lastTrustedServerTime.present) {
+      map['last_trusted_server_time'] = Variable<DateTime>(
+        lastTrustedServerTime.value,
+      );
+    }
+    if (lastAcceptedLocalTime.present) {
+      map['last_accepted_local_time'] = Variable<DateTime>(
+        lastAcceptedLocalTime.value,
+      );
+    }
+    if (tokenVersion.present) {
+      map['token_version'] = Variable<int>(tokenVersion.value);
+    }
+    if (minimumSupportedAppVersion.present) {
+      map['minimum_supported_app_version'] = Variable<String>(
+        minimumSupportedAppVersion.value,
+      );
+    }
+    if (tokenId.present) {
+      map['token_id'] = Variable<String>(tokenId.value);
+    }
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
@@ -1131,6 +1649,15 @@ class LicenceCacheCompanion extends UpdateCompanion<LicenceCacheData> {
           ..write('activationDate: $activationDate, ')
           ..write('lastValidationDate: $lastValidationDate, ')
           ..write('lastErrorCode: $lastErrorCode, ')
+          ..write('signedPayload: $signedPayload, ')
+          ..write('signedSignature: $signedSignature, ')
+          ..write('signingKeyId: $signingKeyId, ')
+          ..write('offlineValidUntil: $offlineValidUntil, ')
+          ..write('lastTrustedServerTime: $lastTrustedServerTime, ')
+          ..write('lastAcceptedLocalTime: $lastAcceptedLocalTime, ')
+          ..write('tokenVersion: $tokenVersion, ')
+          ..write('minimumSupportedAppVersion: $minimumSupportedAppVersion, ')
+          ..write('tokenId: $tokenId, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
@@ -14071,6 +14598,15 @@ typedef $$LicenceCacheTableCreateCompanionBuilder =
       Value<DateTime?> activationDate,
       Value<DateTime?> lastValidationDate,
       Value<String?> lastErrorCode,
+      Value<String?> signedPayload,
+      Value<String?> signedSignature,
+      Value<String?> signingKeyId,
+      Value<DateTime?> offlineValidUntil,
+      Value<DateTime?> lastTrustedServerTime,
+      Value<DateTime?> lastAcceptedLocalTime,
+      Value<int?> tokenVersion,
+      Value<String?> minimumSupportedAppVersion,
+      Value<String?> tokenId,
       required DateTime updatedAt,
     });
 typedef $$LicenceCacheTableUpdateCompanionBuilder =
@@ -14083,6 +14619,15 @@ typedef $$LicenceCacheTableUpdateCompanionBuilder =
       Value<DateTime?> activationDate,
       Value<DateTime?> lastValidationDate,
       Value<String?> lastErrorCode,
+      Value<String?> signedPayload,
+      Value<String?> signedSignature,
+      Value<String?> signingKeyId,
+      Value<DateTime?> offlineValidUntil,
+      Value<DateTime?> lastTrustedServerTime,
+      Value<DateTime?> lastAcceptedLocalTime,
+      Value<int?> tokenVersion,
+      Value<String?> minimumSupportedAppVersion,
+      Value<String?> tokenId,
       Value<DateTime> updatedAt,
     });
 
@@ -14132,6 +14677,51 @@ class $$LicenceCacheTableFilterComposer
 
   ColumnFilters<String> get lastErrorCode => $composableBuilder(
     column: $table.lastErrorCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get signedPayload => $composableBuilder(
+    column: $table.signedPayload,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get signedSignature => $composableBuilder(
+    column: $table.signedSignature,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get signingKeyId => $composableBuilder(
+    column: $table.signingKeyId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get offlineValidUntil => $composableBuilder(
+    column: $table.offlineValidUntil,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastTrustedServerTime => $composableBuilder(
+    column: $table.lastTrustedServerTime,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastAcceptedLocalTime => $composableBuilder(
+    column: $table.lastAcceptedLocalTime,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get tokenVersion => $composableBuilder(
+    column: $table.tokenVersion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get minimumSupportedAppVersion => $composableBuilder(
+    column: $table.minimumSupportedAppVersion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get tokenId => $composableBuilder(
+    column: $table.tokenId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -14190,6 +14780,51 @@ class $$LicenceCacheTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get signedPayload => $composableBuilder(
+    column: $table.signedPayload,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get signedSignature => $composableBuilder(
+    column: $table.signedSignature,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get signingKeyId => $composableBuilder(
+    column: $table.signingKeyId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get offlineValidUntil => $composableBuilder(
+    column: $table.offlineValidUntil,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastTrustedServerTime => $composableBuilder(
+    column: $table.lastTrustedServerTime,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastAcceptedLocalTime => $composableBuilder(
+    column: $table.lastAcceptedLocalTime,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get tokenVersion => $composableBuilder(
+    column: $table.tokenVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get minimumSupportedAppVersion => $composableBuilder(
+    column: $table.minimumSupportedAppVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get tokenId => $composableBuilder(
+    column: $table.tokenId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
@@ -14241,6 +14876,49 @@ class $$LicenceCacheTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get signedPayload => $composableBuilder(
+    column: $table.signedPayload,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get signedSignature => $composableBuilder(
+    column: $table.signedSignature,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get signingKeyId => $composableBuilder(
+    column: $table.signingKeyId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get offlineValidUntil => $composableBuilder(
+    column: $table.offlineValidUntil,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get lastTrustedServerTime => $composableBuilder(
+    column: $table.lastTrustedServerTime,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get lastAcceptedLocalTime => $composableBuilder(
+    column: $table.lastAcceptedLocalTime,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get tokenVersion => $composableBuilder(
+    column: $table.tokenVersion,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get minimumSupportedAppVersion => $composableBuilder(
+    column: $table.minimumSupportedAppVersion,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get tokenId =>
+      $composableBuilder(column: $table.tokenId, builder: (column) => column);
+
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
 }
@@ -14284,6 +14962,16 @@ class $$LicenceCacheTableTableManager
                 Value<DateTime?> activationDate = const Value.absent(),
                 Value<DateTime?> lastValidationDate = const Value.absent(),
                 Value<String?> lastErrorCode = const Value.absent(),
+                Value<String?> signedPayload = const Value.absent(),
+                Value<String?> signedSignature = const Value.absent(),
+                Value<String?> signingKeyId = const Value.absent(),
+                Value<DateTime?> offlineValidUntil = const Value.absent(),
+                Value<DateTime?> lastTrustedServerTime = const Value.absent(),
+                Value<DateTime?> lastAcceptedLocalTime = const Value.absent(),
+                Value<int?> tokenVersion = const Value.absent(),
+                Value<String?> minimumSupportedAppVersion =
+                    const Value.absent(),
+                Value<String?> tokenId = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
               }) => LicenceCacheCompanion(
                 id: id,
@@ -14294,6 +14982,15 @@ class $$LicenceCacheTableTableManager
                 activationDate: activationDate,
                 lastValidationDate: lastValidationDate,
                 lastErrorCode: lastErrorCode,
+                signedPayload: signedPayload,
+                signedSignature: signedSignature,
+                signingKeyId: signingKeyId,
+                offlineValidUntil: offlineValidUntil,
+                lastTrustedServerTime: lastTrustedServerTime,
+                lastAcceptedLocalTime: lastAcceptedLocalTime,
+                tokenVersion: tokenVersion,
+                minimumSupportedAppVersion: minimumSupportedAppVersion,
+                tokenId: tokenId,
                 updatedAt: updatedAt,
               ),
           createCompanionCallback:
@@ -14306,6 +15003,16 @@ class $$LicenceCacheTableTableManager
                 Value<DateTime?> activationDate = const Value.absent(),
                 Value<DateTime?> lastValidationDate = const Value.absent(),
                 Value<String?> lastErrorCode = const Value.absent(),
+                Value<String?> signedPayload = const Value.absent(),
+                Value<String?> signedSignature = const Value.absent(),
+                Value<String?> signingKeyId = const Value.absent(),
+                Value<DateTime?> offlineValidUntil = const Value.absent(),
+                Value<DateTime?> lastTrustedServerTime = const Value.absent(),
+                Value<DateTime?> lastAcceptedLocalTime = const Value.absent(),
+                Value<int?> tokenVersion = const Value.absent(),
+                Value<String?> minimumSupportedAppVersion =
+                    const Value.absent(),
+                Value<String?> tokenId = const Value.absent(),
                 required DateTime updatedAt,
               }) => LicenceCacheCompanion.insert(
                 id: id,
@@ -14316,6 +15023,15 @@ class $$LicenceCacheTableTableManager
                 activationDate: activationDate,
                 lastValidationDate: lastValidationDate,
                 lastErrorCode: lastErrorCode,
+                signedPayload: signedPayload,
+                signedSignature: signedSignature,
+                signingKeyId: signingKeyId,
+                offlineValidUntil: offlineValidUntil,
+                lastTrustedServerTime: lastTrustedServerTime,
+                lastAcceptedLocalTime: lastAcceptedLocalTime,
+                tokenVersion: tokenVersion,
+                minimumSupportedAppVersion: minimumSupportedAppVersion,
+                tokenId: tokenId,
                 updatedAt: updatedAt,
               ),
           withReferenceMapper: (p0) => p0

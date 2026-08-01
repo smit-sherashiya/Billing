@@ -32,6 +32,15 @@ class LicenceCache extends Table {
   DateTimeColumn get activationDate => dateTime().nullable()();
   DateTimeColumn get lastValidationDate => dateTime().nullable()();
   TextColumn get lastErrorCode => text().nullable()();
+  TextColumn get signedPayload => text().nullable()();
+  TextColumn get signedSignature => text().nullable()();
+  TextColumn get signingKeyId => text().nullable()();
+  DateTimeColumn get offlineValidUntil => dateTime().nullable()();
+  DateTimeColumn get lastTrustedServerTime => dateTime().nullable()();
+  DateTimeColumn get lastAcceptedLocalTime => dateTime().nullable()();
+  IntColumn get tokenVersion => integer().nullable()();
+  TextColumn get minimumSupportedAppVersion => text().nullable()();
+  TextColumn get tokenId => text().nullable()();
   DateTimeColumn get updatedAt => dateTime()();
 
   @override
@@ -444,7 +453,7 @@ class BillRevisions extends Table {
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
-  static const currentSchemaVersion = 5;
+  static const currentSchemaVersion = 6;
 
   factory AppDatabase.local({DatabaseLocationService? location}) =>
       AppDatabase(_openConnection(location ?? const DatabaseLocationService()));
@@ -458,7 +467,7 @@ class AppDatabase extends _$AppDatabase {
       await migrator.createAll();
     },
     onUpgrade: (migrator, from, to) async {
-      if (to != currentSchemaVersion || from < 1 || from > 4) {
+      if (to != currentSchemaVersion || from < 1 || from > 5) {
         throw StateError(
           'Unsupported database migration from version $from to $to.',
         );
@@ -489,6 +498,26 @@ class AppDatabase extends _$AppDatabase {
         await _importLegacyProfileLogos();
         await _initializeExistingUserProfiles();
       }
+      if (from < 6) {
+        await _addLicenceColumnIfMissing('signed_payload', 'TEXT NULL');
+        await _addLicenceColumnIfMissing('signed_signature', 'TEXT NULL');
+        await _addLicenceColumnIfMissing('signing_key_id', 'TEXT NULL');
+        await _addLicenceColumnIfMissing('offline_valid_until', 'INTEGER NULL');
+        await _addLicenceColumnIfMissing(
+          'last_trusted_server_time',
+          'INTEGER NULL',
+        );
+        await _addLicenceColumnIfMissing(
+          'last_accepted_local_time',
+          'INTEGER NULL',
+        );
+        await _addLicenceColumnIfMissing('token_version', 'INTEGER NULL');
+        await _addLicenceColumnIfMissing(
+          'minimum_supported_app_version',
+          'TEXT NULL',
+        );
+        await _addLicenceColumnIfMissing('token_id', 'TEXT NULL');
+      }
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
@@ -517,6 +546,35 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<void> ensureDefaultQualitySeeded() => _seedDefaultQualityIfEmpty();
+
+  Future<void> _addLicenceColumnIfMissing(
+    String columnName,
+    String declaration,
+  ) async {
+    final columns = await customSelect(
+      "PRAGMA table_info('licence_cache')",
+    ).get();
+    if (columns.any((row) => row.read<String>('name') == columnName)) return;
+    const allowedNames = {
+      'signed_payload',
+      'signed_signature',
+      'signing_key_id',
+      'offline_valid_until',
+      'last_trusted_server_time',
+      'last_accepted_local_time',
+      'token_version',
+      'minimum_supported_app_version',
+      'token_id',
+    };
+    const allowedDeclarations = {'TEXT NULL', 'INTEGER NULL'};
+    if (!allowedNames.contains(columnName) ||
+        !allowedDeclarations.contains(declaration)) {
+      throw StateError('Unexpected licence migration column.');
+    }
+    await customStatement(
+      'ALTER TABLE licence_cache ADD COLUMN $columnName $declaration',
+    );
+  }
 
   Future<void> _initializeExistingUserProfiles() async {
     final users = await select(appUsers).get();

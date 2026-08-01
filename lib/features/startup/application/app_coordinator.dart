@@ -101,30 +101,15 @@ class AppCoordinator extends ChangeNotifier {
         errorCode = 'local_device_mismatch';
       } else {
         final result = await _licenseService.validate(
-          licenseIdentifier: cached.licenseIdentifier,
+          cachedRecord: cached,
           deviceIdentifier: deviceIdentifier!,
         );
         licenseStatus = result.status;
         statusMessage = result.message;
         errorCode = result.errorCode;
-        final remoteRecord = result.record;
-        await _licenseRepository.save(
-          LicenseRecord(
-            licenseIdentifier: cached.licenseIdentifier,
-            status: result.status,
-            registeredDeviceIdentifier:
-                remoteRecord?.registeredDeviceIdentifier ??
-                cached.registeredDeviceIdentifier,
-            registeredMobileNumber:
-                remoteRecord?.registeredMobileNumber.isNotEmpty == true
-                ? remoteRecord!.registeredMobileNumber
-                : cached.registeredMobileNumber,
-            activationDate:
-                remoteRecord?.activationDate ?? cached.activationDate,
-            lastValidationDate: result.checkedAt,
-            errorCode: result.errorCode,
-          ),
-        );
+        if (result.record != null) {
+          await _licenseRepository.save(result.record!);
+        }
       }
 
       hasProvisionedUser = await _authenticationRepository.hasProvisionedUser();
@@ -144,10 +129,7 @@ class AppCoordinator extends ChangeNotifier {
     }
   }
 
-  Future<bool> activate({
-    required String licenseIdentifier,
-    required String mobileNumber,
-  }) async {
+  Future<bool> activate({required String activationCode}) async {
     final deviceId = deviceIdentifier;
     if (deviceId == null) {
       statusMessage = 'The Windows device identifier is unavailable.';
@@ -157,8 +139,7 @@ class AppCoordinator extends ChangeNotifier {
     _setBusy();
     try {
       final result = await _licenseService.activate(
-        licenseIdentifier: licenseIdentifier.trim(),
-        mobileNumber: mobileNumber.trim(),
+        activationCode: activationCode.trim(),
         deviceIdentifier: deviceId,
       );
       licenseStatus = result.status;

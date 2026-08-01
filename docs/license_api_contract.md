@@ -1,200 +1,113 @@
-# Lifetime Licence API Contract
+# Dreamt Billing Lifetime Licence API Contract
 
-Status: proposed Phase 1 contract; no hosted provider or production endpoint is
-approved or integrated.
+Status: implemented locally for Phase 7; external deployment is not approved.
 
-## Purpose and boundaries
+## Privacy boundary
 
-The API validates one lifetime licence for one client and one registered
-computer. A licence has no expiry date. The server can mark it `active` or
-`revoked`; revocation never authorizes deletion or mutation of local client
-data.
+The service accepts only an activation code or canonical licence identifier,
+product ID, namespaced SHA-256 device hash, application version, and random
+request nonce. It does not accept business profiles, GSTINs, PANs, Parties,
+Brokers, Qualities, Challans, Bills, taka entries, PDFs, spreadsheets, operator
+profiles, password hashes, database files, or raw Windows MachineGuid values.
 
-The remote service may store only:
+## Client endpoints
 
-- licence identifier;
-- active or revoked status;
-- registered device identifier;
-- registered mobile number;
-- activation date;
-- last validation date.
+- `POST /v1/licenses/activate`
+- `POST /v1/licenses/validate`
+- `GET /v1/health`
 
-It must not accept or store business profiles, GST information, PAN, parties,
-bank details, images, challans, bills, invoices, payments, PDFs, spreadsheets,
-or database files.
-
-All endpoints must use HTTPS with normal certificate validation. The desktop
-client must not contain an administrator password, server secret, signing
-private key, or licence bypass. Any client authentication design must be safe
-for distribution in an inspectable desktop binary.
-
-## Domain results
-
-The client maps every outcome to one of:
-
-| Client result | Meaning |
-|---|---|
-| `notActivated` | No local activation exists. This is normally local state, not a server response. |
-| `active` | The licence is active and registered to the supplied device. |
-| `revoked` | The server has revoked the lifetime licence. |
-| `deviceMismatch` | The licence is registered to another device. |
-| `networkUnavailable` | DNS, connection, TLS transport, or timeout failure prevented a response. |
-| `invalid` | Identifier/activation input is unknown, malformed, or not valid for activation. |
-| `serverError` | Configuration, protocol, authentication, rate-limit, or 5xx failure. |
-
-`networkUnavailable` and `serverError` are client-derived outcomes; they must
-not be disguised as `active`. Phase 1 validates on every application startup
-and fails closed to the transparent restricted screen when a fresh validation
-does not return `active`. An offline grace policy requires explicit approval.
-
-## Proposed endpoints
-
-Final paths may change when the backend is approved, but an implementation must
-preserve these semantics.
-
-### `POST /v1/licences/activate`
-
-Registers an unused/eligible lifetime licence to the supplied computer. The
-operation must be idempotent for the same licence and device.
-
-Request:
+Activation JSON contains exactly:
 
 ```json
 {
-  "licenceIdentifier": "string",
-  "registeredMobileNumber": "string",
-  "deviceIdentifier": "lowercase SHA-256 hex string",
-  "client": {
-    "application": "dreamt_billing",
-    "version": "0.1.0",
-    "platform": "windows"
-  }
+  "activation_code": "DBLT-XXXXX-XXXXX-XXXXX-XXXXX",
+  "product_id": "dreamt_billing",
+  "device_hash": "64 lowercase hexadecimal characters",
+  "application_version": "0.7.0+1",
+  "request_nonce": "base64url random value"
 }
 ```
 
-The current `DeviceIdentityService` derives the identifier by hashing a
-namespaced, normalized Windows MachineGuid. The raw MachineGuid is never sent.
-The `client` object is operational metadata and must not be persisted as
-licence data unless separately approved.
+Validation replaces `activation_code` with `licence_id`. Requests are HTTPS
+JSON, capped at 8 KiB, strictly shaped, and processed through prepared D1
+statements. Known licence states are signed. Unknown codes and identifiers use
+a generic response that does not disclose which input failed.
 
-Successful response:
+## Signed envelope
 
 ```json
 {
-  "licenceIdentifier": "server canonical identifier",
-  "status": "active",
-  "registeredDeviceIdentifier": "lowercase SHA-256 hex string",
-  "registeredMobileNumber": "9876543210",
-  "activationDate": "2026-07-30T10:30:00Z",
-  "lastValidationDate": "2026-07-30T10:30:00Z"
+  "payload": "base64url exact UTF-8 JSON bytes",
+  "signature": "base64url raw P-256 ECDSA signature",
+  "key_id": "approved signing key identifier"
 }
 ```
 
-Expected domain failures:
+The exact decoded payload bytes are signed with ECDSA P-256/SHA-256 (`ES256`).
+The client verifies the signature before parsing JSON. Claims are:
 
-```json
-{
-  "status": "invalid",
-  "errorCode": "invalid_activation",
-  "message": "The licence details could not be verified."
-}
-```
+- `alg`, fixed to `ES256`;
+- `token_id`;
+- `licence_id`;
+- `product_id`;
+- `device_hash`;
+- `status`: `active`, `suspended`, `revoked`, `device_mismatch`, or `invalid`;
+- `issued_at` and `server_validated_at` in UTC ISO-8601;
+- `offline_valid_until`, issued by the server and never extended locally;
+- `minimum_app_version`;
+- positive `token_version`;
+- echoed `request_nonce`;
+- `signing_key_id`;
+- `critical`, listing security-critical claims understood by the client.
 
-or:
+Unknown key IDs, algorithms, critical claims, malformed payloads, signature
+failures, wrong product/device/nonce, invalid time claims, and unsupported
+minimum versions fail closed.
 
-```json
-{
-  "status": "deviceMismatch",
-  "errorCode": "already_registered",
-  "message": "This licence is registered to another computer."
-}
-```
+## Behaviour
 
-### `POST /v1/licences/validate`
+The first valid activation atomically occupies the licence's single active
+device slot. Repeating activation for the same device is idempotent. A second
+device is rejected until a developer-approved transfer deactivates the old
+registration and increments `token_version`.
 
-Checks current server status and device registration. It must not extend an
-expiry because lifetime licences do not expire.
+Validation is attempted on every startup. A verified active response replaces
+the local signed entitlement. If and only if the endpoint cannot be reached,
+the client may accept an already verified active entitlement through its exact
+`offline_valid_until` instant. A verified suspended, revoked, invalid, or
+device-mismatch response always overrides cached grace. Material backward
+clock movement requires an online validation and never extends the deadline.
 
-Request:
+The old transferred computer can use only its already-issued entitlement until
+that deadline; transfer cannot remotely erase a signed token from an offline
+computer. Local business data is never deleted or modified by licence state.
 
-```json
-{
-  "licenceIdentifier": "server canonical identifier",
-  "deviceIdentifier": "lowercase SHA-256 hex string",
-  "client": {
-    "application": "dreamt_billing",
-    "version": "0.1.0",
-    "platform": "windows"
-  }
-}
-```
+## Administrator endpoints
 
-Active response uses the same response shape as activation with
-`status: "active"` and an updated `lastValidationDate`.
+- `POST /v1/admin/licenses`
+- `GET /v1/admin/licenses`
+- `GET /v1/admin/licenses/{id}`
+- `POST /v1/admin/licenses/{id}/suspend`
+- `POST /v1/admin/licenses/{id}/reactivate`
+- `POST /v1/admin/licenses/{id}/revoke`
+- `POST /v1/admin/licenses/{id}/transfer`
+- `POST /v1/admin/licenses/{id}/rotate-code`
+- `GET /v1/admin/audit`
 
-Revoked response:
+All require the `ADMIN_API_TOKEN` Worker secret as a bearer token. Production
+should add Cloudflare Access as another control. List endpoints have bounded
+pagination. Activation codes are high-entropy, case-insensitive, shown once,
+stored only as an HMAC-SHA256 lookup using `ACTIVATION_CODE_PEPPER`, and never
+logged. Revoke, transfer, and rotation require explicit CLI confirmation.
 
-```json
-{
-  "licenceIdentifier": "server canonical identifier",
-  "status": "revoked",
-  "registeredDeviceIdentifier": "lowercase SHA-256 hex string",
-  "registeredMobileNumber": "9876543210",
-  "activationDate": "2026-07-30T10:30:00Z",
-  "lastValidationDate": "2026-08-05T09:00:00Z",
-  "errorCode": "licence_revoked",
-  "message": "This lifetime licence has been revoked."
-}
-```
+## Server secrets and public configuration
 
-## HTTP behavior
+Worker secrets:
 
-Proposed mappings:
+- `LICENSE_SIGNING_PRIVATE_JWK`
+- `ACTIVATION_CODE_PEPPER`
+- `ADMIN_API_TOKEN`
 
-| HTTP status | Required interpretation |
-|---|---|
-| `200` | Parse the typed licence status. |
-| `400` / `422` | `invalid` for invalid request/activation input. |
-| `401` / `403` | `serverError`; client/API configuration must be corrected. |
-| `404` | `invalid` without revealing whether mobile or identifier was wrong. |
-| `409` | `deviceMismatch` when already registered elsewhere. |
-| `429` | `serverError` with retry metadata; do not retry in a tight loop. |
-| `500`–`599` | `serverError`; preserve all local data. |
-| No valid HTTP response | `networkUnavailable`. |
-
-Responses must use `Content-Type: application/json`, UTF-8, UTC ISO-8601
-timestamps, stable machine-readable error codes, and generic user-safe
-messages. The client must cap response size, validate every field, use bounded
-timeouts, and avoid logging request bodies or sensitive identifiers.
-
-## Local cache behavior
-
-The client stores the last minimal response in `licence_cache`. A validation
-result updates the cached status and validation date. Transient errors do not
-delete activation details. Revocation or mismatch never deletes, corrupts, or
-remotely wipes the local database or profile assets.
-
-Local login remains a separate control. A valid local password cannot override
-licence failure, and an active licence cannot bypass local login.
-
-## Backend information required before implementation
-
-Provide and approve:
-
-- staging and production base URLs;
-- final paths, schema, maximum lengths, and casing/spelling (`licence` versus
-  `license`);
-- safe client authentication and activation proof;
-- canonical licence identifier versus user-entered activation code;
-- device transfer/re-registration rules;
-- complete status and error-code catalog;
-- connect/read timeout, retry, backoff, and rate-limit rules;
-- TLS/certificate requirements;
-- offline grace decision;
-- revocation/support workflow and user-facing contact details;
-- data retention, access control, monitoring, and privacy approval;
-- test credentials and deterministic staging cases for active, revoked,
-  mismatch, invalid, rate-limited, and server-error results.
-
-Only after approval should a real `LicenseService` be added and selected for
-release builds.
+Flutter may contain only the HTTPS API base URL, product ID, signing key IDs,
+and public verification JWKs. It never contains a private signing key or
+administrator credential.

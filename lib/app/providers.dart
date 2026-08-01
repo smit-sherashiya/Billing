@@ -44,6 +44,7 @@ import '../features/challans/domain/challan_repository.dart';
 import '../features/challans/domain/challan_validation_service.dart';
 import '../features/licensing/data/drift_license_repository.dart';
 import '../features/licensing/data/fake_license_service.dart';
+import '../features/licensing/data/http_license_service.dart';
 import '../features/licensing/data/unconfigured_license_service.dart';
 import '../features/licensing/domain/license_repository.dart';
 import '../features/licensing/domain/license_service.dart';
@@ -154,7 +155,8 @@ final licenseServiceProvider = Provider<LicenseService>((ref) {
   if (kDebugMode) {
     return FakeLicenseService();
   }
-  return UnconfiguredLicenseService();
+  final service = HttpLicenseService.fromEnvironment();
+  return service.isConfigured ? service : UnconfiguredLicenseService();
 });
 
 final licenseRepositoryProvider = Provider<LicenseRepository>(

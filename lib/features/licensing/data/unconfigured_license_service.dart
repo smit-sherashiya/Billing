@@ -9,8 +9,7 @@ class UnconfiguredLicenseService implements LicenseService {
 
   @override
   Future<LicenseValidationResult> activate({
-    required String licenseIdentifier,
-    required String mobileNumber,
+    required String activationCode,
     required String deviceIdentifier,
   }) async {
     return _configurationFailure();
@@ -18,7 +17,7 @@ class UnconfiguredLicenseService implements LicenseService {
 
   @override
   Future<LicenseValidationResult> validate({
-    required String licenseIdentifier,
+    required LicenseRecord cachedRecord,
     required String deviceIdentifier,
   }) async {
     return _configurationFailure();

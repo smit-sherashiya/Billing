@@ -117,6 +117,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             subtitle: 'Restore a validated private local data backup',
             onTap: () => context.go('/settings/restore'),
           ),
+          const Divider(),
+          const ListTile(
+            contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+            leading: Icon(Icons.info_outline),
+            title: Text('About Dreamt Billing'),
+            subtitle: Text(
+              'Licence validation sends the activation code, a hashed device '
+              'identifier and the application version. Business, billing and '
+              'profile data remain stored locally and are not sent to the '
+              'licence service.',
+            ),
+          ),
         ],
       ),
     );

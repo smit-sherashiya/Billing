@@ -21,7 +21,7 @@ import 'helpers/test_data.dart';
 
 void main() {
   test(
-    'schema version 5 creates every Phase 1 through Phase 6.2 table',
+    'schema version 6 creates every Phase 1 through Phase 7 table',
     () async {
       final database = AppDatabase(NativeDatabase.memory());
       addTearDown(database.close);
@@ -33,7 +33,7 @@ void main() {
           .get();
       final names = rows.map((row) => row.read<String>('name')).toSet();
 
-      expect(database.schemaVersion, 5);
+      expect(database.schemaVersion, 6);
       expect(
         names,
         containsAll({
@@ -59,7 +59,7 @@ void main() {
     },
   );
 
-  test('schema version 5 creates required lookup indexes', () async {
+  test('schema version 6 creates required lookup indexes', () async {
     final database = AppDatabase(NativeDatabase.memory());
     addTearDown(database.close);
     final rows = await database
@@ -257,7 +257,7 @@ void main() {
       final version = await migrated
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 5);
+      expect(version.read<int>('user_version'), 6);
       expect(
         (await migrated.select(migrated.userProfileRevisions).getSingle())
             .displayName,
@@ -356,7 +356,7 @@ void main() {
       final version = await migrated
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 5);
+      expect(version.read<int>('user_version'), 6);
     },
   );
 
@@ -491,7 +491,82 @@ void main() {
       final version = await migrated
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 5);
+      expect(version.read<int>('user_version'), 6);
+    },
+  );
+
+  test(
+    'version 5 to version 6 preserves data and adds signed entitlement fields',
+    () async {
+      final temporary = await Directory.systemTemp.createTemp(
+        'dreamt_billing_v5_to_v6_',
+      );
+      addTearDown(() async {
+        if (await temporary.exists()) {
+          await temporary.delete(recursive: true);
+        }
+      });
+      final file = File('${temporary.path}${Platform.pathSeparator}v5.db');
+      final seed = AppDatabase(NativeDatabase(file));
+      await seed.ensureDefaultQualitySeeded();
+      final qualityCountBefore =
+          (await seed.select(seed.qualities).get()).length;
+      await seed.close();
+
+      final raw = sqlite.sqlite3.open(file.path);
+      final timestamp = DateTime.utc(2026, 8, 1).millisecondsSinceEpoch ~/ 1000;
+      raw.execute('DROP TABLE licence_cache');
+      raw.execute('''
+        CREATE TABLE licence_cache (
+          id INTEGER NOT NULL PRIMARY KEY,
+          licence_identifier TEXT NOT NULL,
+          status TEXT NOT NULL,
+          registered_device_identifier TEXT NOT NULL,
+          registered_mobile_number TEXT NOT NULL,
+          activation_date INTEGER,
+          last_validation_date INTEGER,
+          last_error_code TEXT,
+          updated_at INTEGER NOT NULL
+        )
+      ''');
+      raw.execute(
+        'INSERT INTO licence_cache '
+        '(id, licence_identifier, status, registered_device_identifier, '
+        'registered_mobile_number, activation_date, last_validation_date, '
+        'updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [
+          1,
+          'DBL-PRESERVED-LICENCE',
+          'active',
+          'preserved-device-hash',
+          '',
+          timestamp,
+          timestamp,
+          timestamp,
+        ],
+      );
+      raw.execute('PRAGMA user_version = 5');
+      raw.close();
+
+      final migrated = AppDatabase(NativeDatabase(file));
+      addTearDown(migrated.close);
+      final cached = await migrated.select(migrated.licenceCache).getSingle();
+      expect(cached.licenceIdentifier, 'DBL-PRESERVED-LICENCE');
+      expect(cached.registeredDeviceIdentifier, 'preserved-device-hash');
+      expect(cached.signedPayload, isNull);
+      expect(cached.signedSignature, isNull);
+      expect(cached.signingKeyId, isNull);
+      expect(cached.offlineValidUntil, isNull);
+      expect(cached.lastTrustedServerTime, isNull);
+      expect(cached.lastAcceptedLocalTime, isNull);
+      expect(cached.tokenVersion, isNull);
+      expect(cached.minimumSupportedAppVersion, isNull);
+      expect(cached.tokenId, isNull);
+      expect(
+        (await migrated.select(migrated.qualities).get()).length,
+        qualityCountBefore,
+      );
+      expect(migrated.schemaVersion, 6);
     },
   );
 }

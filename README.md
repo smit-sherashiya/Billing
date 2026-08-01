@@ -1,19 +1,22 @@
 # Dreamt Billing
 
-Dreamt Billing is a Windows desktop billing application for JAY TEX. Phase 6.2
-extends the verified licensing, authentication, master-data, document, export,
-and backup foundation with a backup-safe client company logo and an editable,
-versioned operator profile.
+Dreamt Billing is a Windows desktop billing application for JAY TEX. Phase 7
+adds a production-oriented lifetime-licence service while preserving the
+verified authentication, master-data, document, export, backup, profile, and
+local-data foundation.
 Payments, receipts, balances, purchase registers, cloud export, and automatic
 workbook synchronisation are intentionally not implemented.
 
 ## Current capabilities
 
 - Guarded startup flow: licence check -> login -> profile setup -> Yearly Transactions.
-- Lifetime licence domain and repository abstractions with active, revoked,
-  device-mismatch, network-unavailable, invalid, and server-error states.
-- Debug-only fake licence service. Release mode uses an explicitly
-  unconfigured service and cannot silently fall back to the fake.
+- Lifetime licence activation and startup validation through a separate
+  Cloudflare Worker/D1 service using signed ES256 responses, one active
+  computer, manual transfers, suspension/revocation, and a server-issued
+  seven-day offline allowance.
+- Debug-only fake licence service. Release mode selects the real HTTPS service
+  only when every compile-time value is valid; otherwise it remains fail-closed
+  and can never silently use the fake.
 - One device-local client login with PBKDF2-HMAC-SHA256 password hashing,
   repeated-failure throttling, per-launch sessions, logout, and a ten-minute
   inactivity lock.
@@ -254,16 +257,15 @@ Run the Windows debug app:
 flutter run -d windows
 ```
 
-The debug-only fake accepts:
+The debug-only fake accepts this synthetic activation code:
 
 ```text
-Licence identifier: JAYTEX-DEV-LIFETIME
-Mobile: any valid Indian 10-digit mobile number beginning with 6-9
+DBLT-ABCDE-FGHJK-MNPQR-STUVW
 ```
 
 That identifier is a development fixture, not a release bypass. Constructing
 the fake service in release mode throws, and the normal release dependency
-selection uses `UnconfiguredLicenseService`.
+selection uses `HttpLicenseService` only with complete valid configuration.
 
 ## Application flow
 
@@ -352,6 +354,11 @@ imported into SQLite; a missing or invalid old file leaves the profile intact
 and uses the normal business-name fallback. Existing users receive an initial
 operator-profile revision without changing their username or password hash.
 
+Schema version 6 adds only nullable signed-entitlement and trusted-clock fields
+to `licence_cache`. The v5-to-v6 migration does not drop, rename, truncate, or
+rewrite any business table. A pre-Phase-7 cache remains usable for online
+validation but receives no offline allowance until a signed response is saved.
+
 ## Backup and restore behaviour
 
 - Automatic timing: after database initialization and successful login, at
@@ -366,7 +373,7 @@ operator-profile revision without changing their username or password hash.
 - Retention: pruning begins only after the new package passes final validation.
   The newest 30 valid backups are retained. A pruning failure keeps the new
   backup and becomes a non-blocking warning.
-- Restore: only managed and validated restore points with schema version 5 or
+- Restore: only managed and validated restore points with schema version 6 or
   earlier are eligible. Future schema versions are rejected. A failed
   replacement restores and validates the original working database; the
   emergency Before Restore package remains available.
@@ -433,25 +440,25 @@ an incompatible XML major version. The library provides typed XLSX cells and
 styling; the exporter adds the standard OOXML freeze-pane and autofilter
 elements and verifies them through round-trip tests.
 
-## Release licence blocker
+## Production licence configuration
 
-The real licence API and provider have deliberately not been selected. A
-release build can compile for validation, but activation/validation presents a
-clear `license_service_not_configured` error until an approved
-`LicenseService` implementation replaces `UnconfiguredLicenseService`.
+The deployable Worker, D1 migration, administration CLI, tests, and key tools
+live under `license_server/`. No Cloudflare deployment has been performed.
+Release builds require these compile-time values:
 
-Information required from the approved licence backend:
+```text
+LICENSE_API_BASE_URL
+LICENSE_PRODUCT_ID=dreamt_billing
+LICENSE_VERIFY_PUBLIC_KEY
+LICENSE_KEY_ID
+```
 
-1. HTTPS base URL and production/staging environments.
-2. Final endpoint paths and request/response JSON fields.
-3. Client authentication design that does not embed an administrator secret.
-4. Licence identifier/activation-code format and whether they are distinct.
-5. Device registration, transfer, and device-mismatch rules.
-6. Exact status/error codes, retryability, timeouts, and rate limits.
-7. Revocation process, support contact text, and audit/retention policy.
-8. Certificate/TLS requirements and privacy approval for the minimal fields.
-9. Decision on offline grace. Phase 1 currently fails closed and shows the
-   restricted screen when validation at application startup cannot reach the
-   server.
+`LICENSE_VERIFY_PUBLIC_KEY` is a public P-256 JWK or JWK set. Private signing
+keys, the activation-code pepper, and the administrator token are Worker
+secrets and are rejected as Flutter public-key configuration. Production URLs
+must use HTTPS. See [`docs/license_deployment.md`](docs/license_deployment.md)
+and [`docs/license_api_contract.md`](docs/license_api_contract.md).
 
-See the API contract for the proposed transport-neutral behavior.
+The Flutter client uses `pointycastle` only for local ES256/P-256 signature
+verification on Dart VM/Windows. The signing private key remains exclusively
+in the Worker secret store and is never a client dependency or build input.

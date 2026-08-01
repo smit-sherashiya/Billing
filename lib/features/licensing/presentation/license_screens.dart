@@ -19,12 +19,10 @@ class _LicenseActivationScreenState
     extends ConsumerState<LicenseActivationScreen> {
   final _formKey = GlobalKey<FormState>();
   final _licenseController = TextEditingController();
-  final _mobileController = TextEditingController();
 
   @override
   void dispose() {
     _licenseController.dispose();
-    _mobileController.dispose();
     super.dispose();
   }
 
@@ -34,10 +32,7 @@ class _LicenseActivationScreenState
     }
     await ref
         .read(appCoordinatorProvider)
-        .activate(
-          licenseIdentifier: _licenseController.text,
-          mobileNumber: _mobileController.text,
-        );
+        .activate(activationCode: _licenseController.text);
   }
 
   @override
@@ -58,27 +53,13 @@ class _LicenseActivationScreenState
               autofocus: true,
               textInputAction: TextInputAction.next,
               decoration: const InputDecoration(
-                labelText: 'Licence identifier',
+                labelText: 'Activation code',
                 prefixIcon: Icon(Icons.key_outlined),
+                hintText: 'DBLT-XXXXX-XXXXX-XXXXX-XXXXX',
               ),
               validator: (value) => value == null || value.trim().isEmpty
-                  ? 'Licence identifier is required.'
+                  ? 'Activation code is required.'
                   : null,
-            ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: _mobileController,
-              keyboardType: TextInputType.phone,
-              textInputAction: TextInputAction.done,
-              onFieldSubmitted: (_) => _submit(),
-              decoration: const InputDecoration(
-                labelText: 'Registered mobile number',
-                prefixIcon: Icon(Icons.phone_outlined),
-              ),
-              validator: (value) =>
-                  RegExp(r'^[6-9][0-9]{9}$').hasMatch(value?.trim() ?? '')
-                  ? null
-                  : 'Enter a valid 10-digit Indian mobile number.',
             ),
             if (coordinator.statusMessage != null) ...[
               const SizedBox(height: 16),
@@ -109,8 +90,10 @@ class _LicenseActivationScreenState
             ),
             const SizedBox(height: 12),
             Text(
-              'Activation sends only the licence identifier, registered mobile '
-              'number, and device identifier to the future licence service.',
+              'Licence validation sends the activation code, a hashed device '
+              'identifier and the application version. Business, billing and '
+              'profile data remain stored locally and are not sent to the '
+              'licence service.',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodySmall,
             ),
@@ -177,6 +160,7 @@ class LicenseRestrictedScreen extends ConsumerWidget {
   String _titleFor(LicenseStatus status) {
     return switch (status) {
       LicenseStatus.revoked => 'Licence revoked',
+      LicenseStatus.suspended => 'Licence suspended',
       LicenseStatus.deviceMismatch => 'Different computer detected',
       LicenseStatus.networkUnavailable => 'Licence server unavailable',
       LicenseStatus.invalid => 'Licence invalid',
@@ -189,6 +173,8 @@ class LicenseRestrictedScreen extends ConsumerWidget {
     return switch (status) {
       LicenseStatus.revoked =>
         'The licence server has marked this lifetime licence as revoked.',
+      LicenseStatus.suspended =>
+        'The licence server has temporarily suspended this lifetime licence.',
       LicenseStatus.deviceMismatch =>
         'This lifetime licence is registered to a different computer.',
       LicenseStatus.networkUnavailable =>

@@ -1,0 +1,33 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "REPLACE_WITH_APPROVED_WORKER_NAME",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-01",
+  "workers_dev": false,
+  "vars": {
+    "PRODUCT_ID": "dreamt_billing",
+    "SIGNING_KEY_ID": "REPLACE_WITH_APPROVED_KEY_ID",
+    "MINIMUM_SUPPORTED_APP_VERSION": "0.7.0"
+  },
+  "secrets": {
+    "required": [
+      "LICENSE_SIGNING_PRIVATE_JWK",
+      "ACTIVATION_CODE_PEPPER",
+      "ADMIN_API_TOKEN"
+    ]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "REPLACE_WITH_D1_DATABASE_NAME",
+      "database_id": "REPLACE_WITH_USER_OWNED_D1_DATABASE_ID",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "routes": [
+    {
+      "pattern": "REPLACE_WITH_APPROVED_PRODUCTION_DOMAIN",
+      "custom_domain": true
+    }
+  ]
+}

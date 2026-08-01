@@ -36,6 +36,15 @@ class DriftLicenseRepository implements LicenseRepository {
       activationDate: row.activationDate,
       lastValidationDate: row.lastValidationDate,
       errorCode: row.lastErrorCode,
+      signedPayload: row.signedPayload,
+      signedSignature: row.signedSignature,
+      signingKeyId: row.signingKeyId,
+      offlineValidUntil: row.offlineValidUntil,
+      lastTrustedServerTime: row.lastTrustedServerTime,
+      lastAcceptedLocalTime: row.lastAcceptedLocalTime,
+      tokenVersion: row.tokenVersion,
+      minimumSupportedAppVersion: row.minimumSupportedAppVersion,
+      tokenId: row.tokenId,
     );
   }
 
@@ -53,6 +62,17 @@ class DriftLicenseRepository implements LicenseRepository {
             activationDate: Value(record.activationDate),
             lastValidationDate: Value(record.lastValidationDate),
             lastErrorCode: Value(record.errorCode),
+            signedPayload: Value(record.signedPayload),
+            signedSignature: Value(record.signedSignature),
+            signingKeyId: Value(record.signingKeyId),
+            offlineValidUntil: Value(record.offlineValidUntil),
+            lastTrustedServerTime: Value(record.lastTrustedServerTime),
+            lastAcceptedLocalTime: Value(record.lastAcceptedLocalTime),
+            tokenVersion: Value(record.tokenVersion),
+            minimumSupportedAppVersion: Value(
+              record.minimumSupportedAppVersion,
+            ),
+            tokenId: Value(record.tokenId),
             updatedAt: DateTime.now().toUtc(),
           ),
         );

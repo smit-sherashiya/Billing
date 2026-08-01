@@ -13,7 +13,7 @@ class FakeLicenseService implements LicenseService {
     }
   }
 
-  static const developmentLicenseIdentifier = 'JAYTEX-DEV-LIFETIME';
+  static const developmentLicenseIdentifier = 'DBLT-ABCDE-FGHJK-MNPQR-STUVW';
 
   final LicenseStatus? forcedValidationStatus;
   final DateTime Function() _clock;
@@ -23,13 +23,11 @@ class FakeLicenseService implements LicenseService {
 
   @override
   Future<LicenseValidationResult> activate({
-    required String licenseIdentifier,
-    required String mobileNumber,
+    required String activationCode,
     required String deviceIdentifier,
   }) async {
     final checkedAt = _clock().toUtc();
-    if (licenseIdentifier.trim() != developmentLicenseIdentifier ||
-        !RegExp(r'^[6-9][0-9]{9}$').hasMatch(mobileNumber.trim())) {
+    if (activationCode.trim().toUpperCase() != developmentLicenseIdentifier) {
       return LicenseValidationResult(
         status: LicenseStatus.invalid,
         checkedAt: checkedAt,
@@ -42,7 +40,7 @@ class FakeLicenseService implements LicenseService {
       licenseIdentifier: developmentLicenseIdentifier,
       status: LicenseStatus.active,
       registeredDeviceIdentifier: deviceIdentifier,
-      registeredMobileNumber: mobileNumber.trim(),
+      registeredMobileNumber: '',
       activationDate: checkedAt,
       lastValidationDate: checkedAt,
     );
@@ -55,10 +53,11 @@ class FakeLicenseService implements LicenseService {
 
   @override
   Future<LicenseValidationResult> validate({
-    required String licenseIdentifier,
+    required LicenseRecord cachedRecord,
     required String deviceIdentifier,
   }) async {
     final checkedAt = _clock().toUtc();
+    final licenseIdentifier = cachedRecord.licenseIdentifier;
     final status =
         forcedValidationStatus ??
         (licenseIdentifier == developmentLicenseIdentifier
@@ -85,6 +84,8 @@ class FakeLicenseService implements LicenseService {
   String? _messageFor(LicenseStatus status) {
     return switch (status) {
       LicenseStatus.active => null,
+      LicenseStatus.suspended =>
+        'This lifetime licence has been suspended by the licence server.',
       LicenseStatus.revoked =>
         'This lifetime licence has been revoked by the licence server.',
       LicenseStatus.deviceMismatch =>

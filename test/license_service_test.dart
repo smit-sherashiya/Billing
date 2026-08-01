@@ -7,8 +7,7 @@ void main() {
   test('debug fake activates the documented development licence', () async {
     final service = FakeLicenseService();
     final result = await service.activate(
-      licenseIdentifier: FakeLicenseService.developmentLicenseIdentifier,
-      mobileNumber: '9876543210',
+      activationCode: FakeLicenseService.developmentLicenseIdentifier,
       deviceIdentifier: 'test-device',
     );
 
@@ -22,7 +21,7 @@ void main() {
       forcedValidationStatus: LicenseStatus.networkUnavailable,
     );
     final result = await service.validate(
-      licenseIdentifier: FakeLicenseService.developmentLicenseIdentifier,
+      cachedRecord: _cached(),
       deviceIdentifier: 'test-device',
     );
 
@@ -35,7 +34,7 @@ void main() {
       forcedValidationStatus: LicenseStatus.revoked,
     );
     final result = await service.validate(
-      licenseIdentifier: FakeLicenseService.developmentLicenseIdentifier,
+      cachedRecord: _cached(),
       deviceIdentifier: 'test-device',
     );
 
@@ -47,7 +46,7 @@ void main() {
     () async {
       final service = UnconfiguredLicenseService();
       final result = await service.validate(
-        licenseIdentifier: 'any-identifier',
+        cachedRecord: _cached(),
         deviceIdentifier: 'test-device',
       );
 
@@ -60,3 +59,12 @@ void main() {
     },
   );
 }
+
+LicenseRecord _cached() => const LicenseRecord(
+  licenseIdentifier: FakeLicenseService.developmentLicenseIdentifier,
+  status: LicenseStatus.active,
+  registeredDeviceIdentifier: 'test-device',
+  registeredMobileNumber: '',
+  activationDate: null,
+  lastValidationDate: null,
+);

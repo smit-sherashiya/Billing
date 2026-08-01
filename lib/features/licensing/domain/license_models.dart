@@ -1,6 +1,7 @@
 enum LicenseStatus {
   notActivated,
   active,
+  suspended,
   revoked,
   deviceMismatch,
   networkUnavailable,
@@ -17,6 +18,15 @@ class LicenseRecord {
     required this.activationDate,
     required this.lastValidationDate,
     this.errorCode,
+    this.signedPayload,
+    this.signedSignature,
+    this.signingKeyId,
+    this.offlineValidUntil,
+    this.lastTrustedServerTime,
+    this.lastAcceptedLocalTime,
+    this.tokenVersion,
+    this.minimumSupportedAppVersion,
+    this.tokenId,
   });
 
   final String licenseIdentifier;
@@ -26,11 +36,24 @@ class LicenseRecord {
   final DateTime? activationDate;
   final DateTime? lastValidationDate;
   final String? errorCode;
+  final String? signedPayload;
+  final String? signedSignature;
+  final String? signingKeyId;
+  final DateTime? offlineValidUntil;
+  final DateTime? lastTrustedServerTime;
+  final DateTime? lastAcceptedLocalTime;
+  final int? tokenVersion;
+  final String? minimumSupportedAppVersion;
+  final String? tokenId;
+
+  bool get hasSignedEntitlement =>
+      signedPayload != null && signedSignature != null && signingKeyId != null;
 
   LicenseRecord copyWith({
     LicenseStatus? status,
     DateTime? lastValidationDate,
     String? errorCode,
+    DateTime? lastAcceptedLocalTime,
   }) {
     return LicenseRecord(
       licenseIdentifier: licenseIdentifier,
@@ -40,6 +63,16 @@ class LicenseRecord {
       activationDate: activationDate,
       lastValidationDate: lastValidationDate ?? this.lastValidationDate,
       errorCode: errorCode,
+      signedPayload: signedPayload,
+      signedSignature: signedSignature,
+      signingKeyId: signingKeyId,
+      offlineValidUntil: offlineValidUntil,
+      lastTrustedServerTime: lastTrustedServerTime,
+      lastAcceptedLocalTime:
+          lastAcceptedLocalTime ?? this.lastAcceptedLocalTime,
+      tokenVersion: tokenVersion,
+      minimumSupportedAppVersion: minimumSupportedAppVersion,
+      tokenId: tokenId,
     );
   }
 }
@@ -51,6 +84,7 @@ class LicenseValidationResult {
     this.record,
     this.message,
     this.errorCode,
+    this.usedOfflineGrace = false,
   });
 
   final LicenseStatus status;
@@ -58,6 +92,7 @@ class LicenseValidationResult {
   final LicenseRecord? record;
   final String? message;
   final String? errorCode;
+  final bool usedOfflineGrace;
 
   bool get isActive => status == LicenseStatus.active;
 }

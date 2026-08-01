@@ -1,0 +1,84 @@
+# Dreamt Billing Licence Server
+
+Production-oriented Cloudflare Worker and D1 implementation for the
+`dreamt_billing` lifetime licence. This directory is operationally separate
+from Flutter and is never packaged into the Windows client.
+
+## Local verification
+
+```powershell
+npm ci
+npm run typecheck
+npm test
+npm run lint
+npm run deploy:dry-run
+```
+
+Tests run in Cloudflare's Workers Vitest runtime with a local D1 binding and
+apply `migrations/0001_initial.sql`. They generate temporary signing keys in
+memory and contain no deployable secret.
+
+For an interactive local Worker, generate ignored local values first:
+
+```powershell
+npm run generate:keys
+npm run generate:admin-token
+```
+
+Create `license_server/.dev.vars` locally with the three required Worker secret
+names. Never commit that file. Apply and start local D1:
+
+```powershell
+npm run migrate:local
+npm run dev
+```
+
+`wrangler.local.jsonc` has `workers_dev: false`, a local-only name, and a local
+D1 identifier. It is not a deploy configuration.
+
+## Local end-to-end exercise
+
+The ignored test-value helper and the real Dart HTTP client can exercise the
+complete local Worker/D1 flow without a Cloudflare deployment:
+
+```powershell
+npm run prepare:e2e
+npm run migrate:local
+npm run dev
+```
+
+With the local Worker still running, use another PowerShell session:
+
+```powershell
+$env:LICENSE_E2E_API_URL='http://127.0.0.1:8787'
+$env:LICENSE_E2E_ADMIN_TOKEN_FILE="$PWD\generated_secrets\local-e2e-admin-token.txt"
+$env:LICENSE_E2E_PUBLIC_JWK_FILE="$PWD\generated_secrets\local-e2e-public.jwk"
+dart run ..\tool\license_local_e2e.dart
+```
+
+The generated `.dev.vars`, administrator token, and private key material are
+ignored by Git. The exercise covers activation, validation, offline grace and
+expiry, suspend/reactivate/revoke, transfer, and the request privacy boundary.
+
+## Administrator CLI
+
+Set `LICENSE_ADMIN_API_URL` and `LICENSE_ADMIN_TOKEN` only in the developer
+environment, optionally set `LICENSE_ADMIN_IDENTIFIER`, then run:
+
+```powershell
+npm run admin -- create
+npm run admin -- list
+npm run admin -- view <licence-id>
+npm run admin -- suspend <licence-id>
+npm run admin -- reactivate <licence-id>
+npm run admin -- revoke <licence-id>
+npm run admin -- transfer <licence-id>
+npm run admin -- rotate-code <licence-id>
+npm run admin -- audit
+```
+
+The plaintext activation code is returned only by `create` and `rotate-code`.
+The CLI never stores the administrator token and requires typed confirmation
+before revoke, transfer, or rotation.
+
+See `../docs/license_deployment.md` for user-owned deployment steps.

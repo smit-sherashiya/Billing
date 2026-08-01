@@ -91,14 +91,13 @@ class _LicenseService implements LicenseService {
 
   @override
   Future<LicenseValidationResult> activate({
-    required String licenseIdentifier,
-    required String mobileNumber,
+    required String activationCode,
     required String deviceIdentifier,
   }) => throw UnimplementedError();
 
   @override
   Future<LicenseValidationResult> validate({
-    required String licenseIdentifier,
+    required LicenseRecord cachedRecord,
     required String deviceIdentifier,
   }) => throw UnimplementedError();
 }
