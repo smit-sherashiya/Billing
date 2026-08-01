@@ -1,0 +1,216 @@
+import 'dart:typed_data';
+
+import 'package:dreamt_billing/app/providers.dart';
+import 'package:dreamt_billing/core/database/app_database.dart';
+import 'package:dreamt_billing/features/bills/data/drift_bill_repository.dart';
+import 'package:dreamt_billing/features/bills/domain/bill.dart';
+import 'package:dreamt_billing/features/bills/domain/bill_calculator.dart';
+import 'package:dreamt_billing/features/business_profile/domain/business_profile.dart';
+import 'package:dreamt_billing/features/challans/data/drift_challan_repository.dart';
+import 'package:dreamt_billing/features/party_master/data/drift_party_repository.dart';
+import 'package:dreamt_billing/features/quality_master/data/drift_quality_repository.dart';
+import 'package:dreamt_billing/features/sales_register/domain/sales_register_file_service.dart';
+import 'package:dreamt_billing/features/startup/application/app_coordinator.dart';
+import 'package:dreamt_billing/features/transactions/presentation/yearly_transactions_screen.dart';
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'helpers/challan_test_data.dart';
+import 'helpers/master_test_data.dart';
+import 'helpers/test_app_coordinator.dart';
+import 'helpers/test_data.dart';
+
+void main() {
+  testWidgets('current financial year and eligible Bill count are shown', (
+    tester,
+  ) async {
+    final fixture = await _fixture();
+    addTearDown(fixture.database.close);
+    await fixture.createFinalBill();
+
+    await _pump(tester, fixture);
+
+    expect(find.text('2026-27'), findsWidgets);
+    expect(find.text('1 eligible Bills'), findsOneWidget);
+    expect(find.text('Export Excel'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Export Excel'),
+          )
+          .onPressed,
+      isNotNull,
+    );
+  });
+
+  testWidgets('empty financial year disables export and explains why', (
+    tester,
+  ) async {
+    final fixture = await _fixture();
+    addTearDown(fixture.database.close);
+
+    await _pump(tester, fixture);
+
+    expect(find.text('0 eligible Bills'), findsOneWidget);
+    expect(
+      find.textContaining('An empty workbook will not be created'),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Export Excel'),
+          )
+          .onPressed,
+      isNull,
+    );
+  });
+
+  testWidgets('save cancellation is reported without writing a file', (
+    tester,
+  ) async {
+    final fixture = await _fixture();
+    addTearDown(fixture.database.close);
+    await fixture.createFinalBill();
+    fixture.files.path = null;
+
+    await _pump(tester, fixture);
+    await tester.tap(find.byKey(const Key('export-sales-register')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Export cancelled. No workbook was changed.'),
+      findsOneWidget,
+    );
+    expect(fixture.files.saveCalls, 0);
+  });
+
+  testWidgets('incompatible tax dialog identifies Bill before save selection', (
+    tester,
+  ) async {
+    final fixture = await _fixture();
+    addTearDown(fixture.database.close);
+    final bill = await fixture.createFinalBill(interstate: true);
+
+    await _pump(tester, fixture);
+    await tester.tap(find.byKey(const Key('export-sales-register')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sales Register export blocked'), findsOneWidget);
+    expect(find.textContaining('Bill ${bill.documentNumber}:'), findsOneWidget);
+    expect(find.textContaining('has no IGST'), findsOneWidget);
+    expect(fixture.files.chooseCalls, 0);
+  });
+}
+
+Future<void> _pump(WidgetTester tester, _WidgetFixture fixture) async {
+  tester.view.physicalSize = const Size(1280, 900);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  final container = ProviderContainer(
+    overrides: [
+      databaseProvider.overrideWithValue(fixture.database),
+      appCoordinatorProvider.overrideWith((ref) => _coordinatorWithProfile()),
+      salesRegisterFileServiceProvider.overrideWithValue(fixture.files),
+    ],
+  );
+  addTearDown(container.dispose);
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: container,
+      child: const MaterialApp(home: YearlyTransactionsScreen()),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<_WidgetFixture> _fixture() async {
+  final database = AppDatabase(NativeDatabase.memory());
+  final partyId = (await DriftPartyRepository(database).add(validParty())).id;
+  final qualityId = (await DriftQualityRepository(database).list()).single.id;
+  return _WidgetFixture(
+    database: database,
+    partyId: partyId,
+    qualityId: qualityId,
+  );
+}
+
+class _WidgetFixture {
+  _WidgetFixture({
+    required this.database,
+    required this.partyId,
+    required this.qualityId,
+  });
+
+  final AppDatabase database;
+  final int partyId;
+  final int qualityId;
+  final files = _WidgetFileService();
+
+  Future<Bill> createFinalBill({bool interstate = false}) async {
+    final challan = await DriftChallanRepository(database).create(
+      testChallanDraft(partyId: partyId, qualityId: qualityId),
+      saveToken: 'phase5-widget-${interstate ? 'igst' : 'cgst'}',
+    );
+    final repository = DriftBillRepository(database);
+    final draft = await repository.getOrCreateDraft(challan);
+    return repository.finalise(
+      draft.id,
+      BillDraft(
+        billDate: challan.challanDate,
+        supplyDate: challan.challanDate,
+        dueDays: 30,
+        rate: ExactRate.parse('26.50'),
+        placeOfSupplyState: interstate ? 'Maharashtra' : 'Gujarat',
+        placeOfSupplyStateCode: interstate ? '27' : '24',
+        remark: 'Sales Register widget test',
+      ),
+    );
+  }
+}
+
+class _WidgetFileService implements SalesRegisterFileService {
+  String? path = r'C:\Exports\register.xlsx';
+  int chooseCalls = 0;
+  int saveCalls = 0;
+
+  @override
+  Future<String?> chooseSavePath(String suggestedFileName) async {
+    chooseCalls++;
+    return path;
+  }
+
+  @override
+  Future<bool> exists(String path) async => false;
+
+  @override
+  Future<void> openFolder(String savedFilePath) async {}
+
+  @override
+  Future<void> save(
+    String path,
+    Uint8List bytes, {
+    required bool overwrite,
+  }) async {
+    saveCalls++;
+  }
+}
+
+AppCoordinator _coordinatorWithProfile() {
+  final coordinator = testCoordinator();
+  final now = DateTime.utc(2026, 8, 1);
+  coordinator.activeProfile = BusinessProfileVersion(
+    id: 1,
+    versionNumber: 1,
+    effectiveFrom: now,
+    createdAt: now,
+    updatedAt: now,
+    isActive: true,
+    isDraft: false,
+    data: validBusinessProfile(),
+  );
+  return coordinator;
+}

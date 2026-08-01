@@ -1,0 +1,46 @@
+import 'package:flutter/foundation.dart';
+
+import '../../../core/models/active_status_filter.dart';
+import '../domain/party.dart';
+import '../domain/party_repository.dart';
+
+class PartyListController extends ChangeNotifier {
+  PartyListController(this._repository);
+
+  final PartyRepository _repository;
+
+  List<Party> parties = const [];
+  ActiveStatusFilter status = ActiveStatusFilter.active;
+  String query = '';
+  bool loading = false;
+  String? errorMessage;
+
+  Future<void> load() async {
+    loading = true;
+    errorMessage = null;
+    notifyListeners();
+    try {
+      parties = await _repository.list(query: query, status: status);
+    } catch (_) {
+      errorMessage = 'Parties could not be loaded from local storage.';
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> setQuery(String value) async {
+    query = value.trim();
+    await load();
+  }
+
+  Future<void> setStatus(ActiveStatusFilter value) async {
+    status = value;
+    await load();
+  }
+
+  Future<void> setActive(Party party, bool value) async {
+    await _repository.setActive(party.id, value);
+    await load();
+  }
+}

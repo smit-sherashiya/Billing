@@ -1,0 +1,402 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:dreamt_billing/core/database/app_database.dart';
+import 'package:dreamt_billing/features/bills/application/bill_application_service.dart';
+import 'package:dreamt_billing/features/bills/application/bill_linked_update_hook.dart';
+import 'package:dreamt_billing/features/bills/data/drift_bill_repository.dart';
+import 'package:dreamt_billing/features/bills/domain/bill.dart';
+import 'package:dreamt_billing/features/bills/domain/bill_calculator.dart';
+import 'package:dreamt_billing/features/bills/domain/bill_pdf_service.dart';
+import 'package:dreamt_billing/features/challans/data/drift_challan_repository.dart';
+import 'package:dreamt_billing/features/challans/application/challan_application_service.dart';
+import 'package:dreamt_billing/features/challans/domain/challan.dart';
+import 'package:dreamt_billing/features/challans/domain/challan_pdf_service.dart';
+import 'package:dreamt_billing/features/party_master/data/drift_party_repository.dart';
+import 'package:dreamt_billing/features/quality_master/data/drift_quality_repository.dart';
+import 'package:dreamt_billing/features/transactions/data/drift_document_transaction_repository.dart';
+import 'package:dreamt_billing/features/transactions/domain/document_transaction.dart';
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'helpers/challan_test_data.dart';
+import 'helpers/master_test_data.dart';
+
+void main() {
+  late AppDatabase database;
+  late DriftChallanRepository challans;
+  late DriftBillRepository bills;
+  late int partyId;
+  late int qualityId;
+
+  setUp(() async {
+    database = AppDatabase(NativeDatabase.memory());
+    challans = DriftChallanRepository(
+      database,
+      clock: () => DateTime.utc(2026, 8, 1, 10),
+    );
+    bills = DriftBillRepository(
+      database,
+      clock: () => DateTime.utc(2026, 8, 1, 11),
+    );
+    partyId = (await DriftPartyRepository(database).add(validParty())).id;
+    qualityId = (await DriftQualityRepository(database).list()).single.id;
+  });
+
+  tearDown(() => database.close());
+
+  Future<Challan> savedChallan({
+    String token = 'challan',
+    String? remark = 'Initial Challan Remark',
+    int takaCount = 2,
+  }) {
+    return challans.create(
+      testChallanDraft(
+        partyId: partyId,
+        qualityId: qualityId,
+        remarks: remark,
+        takaCount: takaCount,
+      ),
+      saveToken: token,
+    );
+  }
+
+  BillDraft billDraft({
+    String rate = '26.50',
+    String remark = 'Independent Bill Remark',
+    String stateCode = '24',
+    int dueDays = 30,
+  }) {
+    return BillDraft(
+      billDate: DateTime.utc(2026, 8, 2),
+      supplyDate: DateTime.utc(2026, 8, 3),
+      dueDays: dueDays,
+      rate: ExactRate.parse(rate),
+      placeOfSupplyState: stateCode == '24' ? 'Gujarat' : 'Maharashtra',
+      placeOfSupplyStateCode: stateCode,
+      remark: remark,
+    );
+  }
+
+  test(
+    'only a saved non-cancelled Challan creates one idempotent Bill',
+    () async {
+      final challan = await savedChallan();
+      final first = await bills.getOrCreateDraft(challan);
+      final repeated = await bills.getOrCreateDraft(challan);
+
+      expect(repeated.id, first.id);
+      expect(first.challanId, challan.id);
+      expect(first.documentNumber, challan.documentNumber);
+      expect(first.financialYear, challan.financialYear);
+      expect(await database.select(database.bills).get(), hasLength(1));
+
+      final cancelled = await challans.cancel(
+        (await savedChallan(token: 'cancel')).id,
+      );
+      expect(
+        () => bills.getOrCreateDraft(cancelled),
+        throwsA(isA<StateError>()),
+      );
+    },
+  );
+
+  test(
+    'Draft copies snapshots, defaults dates, persists and resumes',
+    () async {
+      final challan = await savedChallan();
+      final created = await bills.getOrCreateDraft(challan);
+
+      expect(created.billDate, challan.challanDate);
+      expect(created.supplyDate, challan.challanDate);
+      expect(created.dueDays, 0);
+      expect(created.dueDate, challan.challanDate);
+      expect(created.remark, 'Initial Challan Remark');
+      expect(created.party.partyName, challan.party.partyName);
+      expect(created.quality.hsnSac, challan.quality.hsnSac);
+
+      final saved = await bills.saveDraft(created.id, billDraft());
+      final resumed = await bills.getOrCreateDraft(challan);
+      expect(resumed.id, created.id);
+      expect(resumed.rate!.paisePerMetre, 2650);
+      expect(resumed.remark, 'Independent Bill Remark');
+      expect(saved.currentRevision, 2);
+    },
+  );
+
+  test('finalisation is atomic, exact and idempotent', () async {
+    final challan = await savedChallan();
+    final draft = await bills.getOrCreateDraft(challan);
+    final finalised = await bills.finalise(draft.id, billDraft());
+    final repeated = await bills.finalise(draft.id, billDraft());
+
+    expect(finalised.status, BillStatus.finalised);
+    expect(repeated.currentRevision, finalised.currentRevision);
+    expect(finalised.calculation, isNotNull);
+    expect((await challans.getById(challan.id))!.status, ChallanStatus.billed);
+    expect(await bills.listRevisions(finalised.id), hasLength(2));
+  });
+
+  test('finalised edit keeps number and saves immutable revision', () async {
+    final challan = await savedChallan();
+    final created = await bills.getOrCreateDraft(challan);
+    final finalised = await bills.finalise(created.id, billDraft());
+    final edited = await bills.update(
+      finalised.id,
+      billDraft(rate: '27.25', dueDays: 45),
+    );
+
+    expect(edited.documentNumber, challan.documentNumber);
+    expect(edited.rate!.paisePerMetre, 2725);
+    expect(edited.dueDays, 45);
+    expect(edited.currentRevision, finalised.currentRevision + 1);
+    expect(await bills.listRevisions(edited.id), hasLength(3));
+  });
+
+  test(
+    'cancellation preserves Bill, number, calculation and relationship',
+    () async {
+      final challan = await savedChallan();
+      final draft = await bills.getOrCreateDraft(challan);
+      final finalised = await bills.finalise(draft.id, billDraft());
+      final cancelled = await bills.cancel(
+        finalised.id,
+        reason: 'Client request',
+      );
+
+      expect(cancelled.status, BillStatus.cancelled);
+      expect(cancelled.documentNumber, challan.documentNumber);
+      expect(cancelled.calculation, isNotNull);
+      expect(cancelled.cancellationReason, 'Client request');
+      expect(await database.select(database.bills).get(), hasLength(1));
+      expect(
+        (await challans.getById(challan.id))!.status,
+        ChallanStatus.billed,
+      );
+      expect(
+        (await bills.getOrCreateDraft(challan)).status,
+        BillStatus.cancelled,
+      );
+    },
+  );
+
+  test(
+    'linked Challan update keeps Bill-specific data and recalculates',
+    () async {
+      final challan = await savedChallan(takaCount: 2);
+      final draft = await bills.getOrCreateDraft(challan);
+      final finalised = await bills.finalise(
+        draft.id,
+        billDraft(remark: 'Keep this Bill Remark'),
+      );
+      final originalAmount = finalised.calculation!.finalAmountPaise;
+
+      final editedChallan = await challans.update(
+        challan.id,
+        testChallanDraft(
+          partyId: partyId,
+          qualityId: qualityId,
+          takaCount: 4,
+          partyName: 'Updated Linked Party',
+          qualityName: 'Updated Linked Quality',
+          remarks: 'Changed Challan Remark',
+          broker: const BrokerSnapshot(
+            brokerId: null,
+            brokerName: 'Updated Broker Snapshot',
+          ),
+        ),
+      );
+      final synced = await bills.syncFromChallan(editedChallan);
+
+      expect(synced!.party.partyName, 'Updated Linked Party');
+      expect(synced.broker.brokerName, 'Updated Broker Snapshot');
+      expect(synced.quality.qualityName, 'Updated Linked Quality');
+      expect(synced.totalTaka, 4);
+      expect(synced.rate!.paisePerMetre, 2650);
+      expect(synced.remark, 'Keep this Bill Remark');
+      expect(synced.calculation!.finalAmountPaise, isNot(originalAmount));
+      expect(synced.documentNumber, challan.documentNumber);
+    },
+  );
+
+  test(
+    'Transactions and History project one logical row through all states',
+    () async {
+      final projection = DriftDocumentTransactionRepository(challans, bills);
+      final challan = await savedChallan();
+      expect(
+        (await projection.listForFinancialYear('2026-27')).single.status,
+        DocumentTransactionStatus.billPending,
+      );
+
+      final bill = await bills.getOrCreateDraft(challan);
+      var row = (await projection.listHistory()).single;
+      expect(row.status, DocumentTransactionStatus.billDraft);
+      expect(row.sourceId, challan.id);
+
+      await bills.finalise(bill.id, billDraft());
+      row = (await projection.listHistory(
+        query: '${challan.documentNumber}',
+      )).single;
+      expect(row.status, DocumentTransactionStatus.billed);
+      expect(row.bill!.challanId, row.challan.id);
+      expect(await projection.listHistory(), hasLength(1));
+
+      await bills.cancel(bill.id);
+      expect(
+        (await projection.listHistory(
+          status: DocumentTransactionStatus.billCancelled,
+        )).single.sourceId,
+        challan.id,
+      );
+    },
+  );
+
+  test('database constraints reject second Bill for one Challan', () async {
+    final challan = await savedChallan();
+    final first = await bills.getOrCreateDraft(challan);
+    final row = await (database.select(
+      database.bills,
+    )..where((item) => item.id.equals(first.id))).getSingle();
+    expect(
+      () => database
+          .into(database.bills)
+          .insert(
+            BillsCompanion.insert(
+              challanId: challan.id,
+              financialYear: challan.financialYear,
+              documentNumber: challan.documentNumber,
+              status: BillStatus.draft.storageValue,
+              companyProfileVersionId: 1,
+              companySnapshotJson: row.companySnapshotJson,
+              normalizedPartyName: 'duplicate',
+              partySnapshotJson: row.partySnapshotJson,
+              qualitySnapshotJson: row.qualitySnapshotJson,
+              challanDate: challan.challanDate,
+              totalTaka: challan.totalTaka,
+              totalMetresHundredths: challan.totalMetresHundredths,
+              billDate: challan.challanDate,
+              supplyDate: challan.challanDate,
+              dueDays: 0,
+              dueDate: challan.challanDate,
+              placeOfSupplyState: 'Gujarat',
+              placeOfSupplyStateCode: '24',
+              createdAt: DateTime.utc(2026),
+              updatedAt: DateTime.utc(2026),
+            ),
+          ),
+      throwsA(anything),
+    );
+  });
+
+  test('PDF failure never discards a finalised Bill', () async {
+    final challan = await savedChallan();
+    final draft = await bills.getOrCreateDraft(challan);
+    final service = BillApplicationService(
+      repository: bills,
+      pdfService: _FailingBillPdfService(),
+    );
+    final outcome = await service.finalise(draft.id, billDraft());
+
+    expect(outcome.pdfGenerated, isFalse);
+    expect(outcome.bill.status, BillStatus.finalised);
+    expect((await bills.getById(draft.id))!.status, BillStatus.finalised);
+  });
+
+  test('finalisation and finalised edit regenerate traceable PDFs', () async {
+    final challan = await savedChallan();
+    final draft = await bills.getOrCreateDraft(challan);
+    final pdf = _RecordingBillPdfService();
+    final service = BillApplicationService(repository: bills, pdfService: pdf);
+    final finalised = await service.finalise(draft.id, billDraft());
+    final edited = await service.saveEdit(draft.id, billDraft(rate: '27.00'));
+
+    expect(pdf.revisions, [
+      finalised.bill.currentRevision,
+      edited.bill.currentRevision,
+    ]);
+    final records = await (database.select(
+      database.generatedDocuments,
+    )..where((row) => row.documentType.equals('bill_pdf'))).get();
+    expect(records, hasLength(2));
+    expect(records.where((row) => row.isCurrent), hasLength(1));
+  });
+
+  test(
+    'linked finalised Bill and Challan PDFs both regenerate after edit',
+    () async {
+      final challan = await savedChallan();
+      final draft = await bills.getOrCreateDraft(challan);
+      await bills.finalise(draft.id, billDraft());
+      final billPdf = _RecordingBillPdfService();
+      final challanPdf = _RecordingChallanPdfService();
+      final service = ChallanApplicationService(
+        repository: challans,
+        pdfService: challanPdf,
+        linkedBillUpdateHook: BillLinkedUpdateHook(
+          repository: bills,
+          pdfService: billPdf,
+        ),
+      );
+      final outcome = await service.saveEdit(
+        challan.id,
+        testChallanDraft(partyId: partyId, qualityId: qualityId, takaCount: 3),
+      );
+
+      expect(outcome.linkedBillPdfError, isNull);
+      expect(challanPdf.revisions, [2]);
+      expect(billPdf.revisions, [3]);
+      final types = (await database.select(database.generatedDocuments).get())
+          .map((row) => row.documentType);
+      expect(types, containsAll({'challan_pdf', 'bill_pdf'}));
+    },
+  );
+}
+
+class _FailingBillPdfService implements BillPdfService {
+  @override
+  Future<Uint8List> buildPdf(Bill bill) {
+    throw const FileSystemException('Synthetic Bill PDF failure');
+  }
+
+  @override
+  Future<GeneratedBillPdf> generateAndSave(Bill bill) {
+    throw const FileSystemException('Synthetic Bill PDF failure');
+  }
+}
+
+class _RecordingBillPdfService implements BillPdfService {
+  final revisions = <int>[];
+
+  @override
+  Future<Uint8List> buildPdf(Bill bill) async =>
+      Uint8List.fromList([bill.currentRevision]);
+
+  @override
+  Future<GeneratedBillPdf> generateAndSave(Bill bill) async {
+    revisions.add(bill.currentRevision);
+    return GeneratedBillPdf(
+      filePath: 'bill-r${bill.currentRevision}.pdf',
+      contentSha256: '${bill.currentRevision}'.padLeft(64, '0'),
+      bytes: await buildPdf(bill),
+    );
+  }
+}
+
+class _RecordingChallanPdfService implements ChallanPdfService {
+  final revisions = <int>[];
+
+  @override
+  Future<Uint8List> buildPdf(Challan challan) async =>
+      Uint8List.fromList([challan.currentRevision]);
+
+  @override
+  Future<GeneratedChallanPdf> generateAndSave(Challan challan) async {
+    revisions.add(challan.currentRevision);
+    return GeneratedChallanPdf(
+      filePath: 'challan-r${challan.currentRevision}.pdf',
+      contentSha256: '${challan.currentRevision}'.padLeft(64, '0'),
+      bytes: await buildPdf(challan),
+    );
+  }
+}

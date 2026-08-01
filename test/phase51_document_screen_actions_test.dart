@@ -1,0 +1,539 @@
+import 'dart:io';
+
+import 'package:dreamt_billing/app/providers.dart';
+import 'package:dreamt_billing/app/router.dart';
+import 'package:dreamt_billing/core/database/app_database.dart';
+import 'package:dreamt_billing/core/services/document_pdf_storage_service.dart';
+import 'package:dreamt_billing/features/bills/domain/bill.dart';
+import 'package:dreamt_billing/features/bills/domain/bill_pdf_service.dart';
+import 'package:dreamt_billing/features/bills/domain/bill_repository.dart';
+import 'package:dreamt_billing/features/business_profile/domain/business_profile.dart';
+import 'package:dreamt_billing/features/challans/domain/challan.dart';
+import 'package:dreamt_billing/features/challans/domain/challan_pdf_service.dart';
+import 'package:dreamt_billing/features/challans/domain/challan_repository.dart';
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+
+import 'helpers/master_test_data.dart';
+import 'helpers/test_app_coordinator.dart';
+import 'helpers/test_data.dart';
+
+void main() {
+  testWidgets(
+    'new Challan validates Done, saves before PDF, prints and opens one Bill',
+    (tester) async {
+      final harness = (await tester.runAsync(_Harness.create))!;
+      addTearDown(harness.dispose);
+      await harness.openNewChallan(tester);
+
+      expect(find.text('Done'), findsOneWidget);
+      expect(find.text('Save'), findsOneWidget);
+      expect(_iconEnabled(tester), isFalse);
+      expect(_trailingEnabled(tester), isFalse);
+
+      await tester.tap(find.text('Done'));
+      await tester.pump();
+      expect(find.text('Edit'), findsNothing);
+      expect(find.text('Required'), findsWidgets);
+
+      await _completeChallanRow(tester);
+      await tester.tap(find.text('Done'));
+      await tester.pump();
+      expect(find.text('Edit'), findsOneWidget);
+      expect(_iconEnabled(tester), isFalse);
+
+      await tester.tap(find.text('Save'));
+      await _pumpUntil(tester, find.text('Saved'));
+      final saved = (await harness.challans.listForFinancialYear(
+        '2026-27',
+      )).single;
+      expect(harness.challanPdf.persistedBeforeGenerate, isTrue);
+      expect(find.text('Saved'), findsWidgets);
+      expect(_iconEnabled(tester), isTrue);
+      expect(_trailingEnabled(tester), isTrue);
+      expect(find.text('Open Folder'), findsOneWidget);
+      expect(
+        File(
+          '${harness.root.path}${Platform.pathSeparator}2026-27'
+          '${Platform.pathSeparator}Challans'
+          '${Platform.pathSeparator}Challan_${saved.documentNumber}.pdf',
+        ).existsSync(),
+        isTrue,
+      );
+
+      await tester.tap(find.byKey(const Key('document-print-action')));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(harness.challanPrint.calls, 1);
+
+      await tester.tap(find.text('Generate Bill'));
+      await _pumpUntil(tester, find.text('Bill Draft'));
+      expect(
+        harness.router.routeInformationProvider.value.uri.path,
+        '/challans/${saved.id}/bill',
+      );
+      expect((await harness.bills.getByChallanId(saved.id)), isNotNull);
+
+      harness.router.go('/challans/${saved.id}/edit');
+      await _pumpUntil(tester, find.text('Open Bill'));
+      expect(find.text('Open Bill'), findsOneWidget);
+      await tester.tap(find.text('Open Bill'));
+      await _pumpUntil(tester, find.text('Bill Draft'));
+      expect(
+        (await harness.database.select(harness.database.bills).get()),
+        hasLength(1),
+      );
+    },
+  );
+
+  testWidgets('editing a saved Challan immediately disables document actions', (
+    tester,
+  ) async {
+    final harness = (await tester.runAsync(_Harness.create))!;
+    addTearDown(harness.dispose);
+    final saved = await harness.saveChallan();
+    harness.router.go('/challans/${saved.id}/edit');
+    await harness.pump(tester);
+
+    expect(find.text('Edit'), findsOneWidget);
+    expect(find.text('Saved'), findsWidgets);
+    expect(_iconEnabled(tester), isTrue);
+    expect(_trailingEnabled(tester), isTrue);
+
+    await tester.tap(find.text('Edit'));
+    await tester.pump();
+    expect(find.text('Done'), findsOneWidget);
+    expect(_iconEnabled(tester), isFalse);
+    expect(_trailingEnabled(tester), isFalse);
+
+    await _pressShortcut(tester, LogicalKeyboardKey.keyE);
+    expect(find.text('Edit'), findsOneWidget);
+    expect(find.text('Save'), findsOneWidget);
+    expect(_iconEnabled(tester), isFalse);
+  });
+
+  testWidgets('Challan PDF failure keeps number and Retry PDF is idempotent', (
+    tester,
+  ) async {
+    final harness = (await tester.runAsync(
+      () => _Harness.create(failFirstChallanPdf: true),
+    ))!;
+    addTearDown(harness.dispose);
+    await harness.openNewChallan(tester);
+    await _completeChallanRow(tester);
+
+    await tester.tap(find.text('Save'));
+    await _pumpUntil(tester, find.text('Retry PDF'));
+    final afterFailure = await harness.challans.listForFinancialYear('2026-27');
+    expect(afterFailure, hasLength(1));
+    expect(afterFailure.single.documentNumber, 1);
+    expect(find.text('Retry PDF'), findsOneWidget);
+    expect(_iconEnabled(tester), isFalse);
+    expect(_trailingEnabled(tester), isFalse);
+
+    await tester.tap(find.text('Retry PDF'));
+    await _pumpUntil(tester, find.text('Saved'));
+    final afterRetry = await harness.challans.listForFinancialYear('2026-27');
+    expect(afterRetry, hasLength(1));
+    expect(afterRetry.single.documentNumber, 1);
+    expect(afterRetry.single.currentRevision, 1);
+    expect(find.text('Saved'), findsWidgets);
+    expect(_iconEnabled(tester), isTrue);
+  });
+
+  testWidgets(
+    'Bill Done, Save, Print and Edit follow the fixed action states',
+    (tester) async {
+      final harness = (await tester.runAsync(_Harness.create))!;
+      addTearDown(harness.dispose);
+      final challan = await harness.saveChallan();
+      harness.router.go('/challans/${challan.id}/bill');
+      await harness.pump(tester);
+
+      expect(find.text('Done'), findsOneWidget);
+      expect(find.text('Save'), findsOneWidget);
+      expect(_iconEnabled(tester), isFalse);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Rate per metre'),
+        '26.50',
+      );
+      await _pressShortcut(tester, LogicalKeyboardKey.keyE);
+      expect(find.text('Edit'), findsOneWidget);
+
+      await _pressShortcut(tester, LogicalKeyboardKey.keyS);
+      await _pumpUntil(tester, find.text('Saved'));
+      final bill = await harness.bills.getByChallanId(challan.id);
+      expect(bill!.status, BillStatus.finalised);
+      expect(find.text('Saved'), findsWidgets);
+      expect(_iconEnabled(tester), isTrue);
+      expect(find.text('Open Folder'), findsOneWidget);
+      expect(
+        File(
+          '${harness.root.path}${Platform.pathSeparator}2026-27'
+          '${Platform.pathSeparator}Bills'
+          '${Platform.pathSeparator}Bill_${bill.documentNumber}.pdf',
+        ).existsSync(),
+        isTrue,
+      );
+
+      await _pressShortcut(tester, LogicalKeyboardKey.keyP);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(harness.billPrint.calls, 1);
+      await tester.tap(find.text('Edit'));
+      await tester.pump();
+      expect(_iconEnabled(tester), isFalse);
+    },
+  );
+
+  testWidgets('unsaved navigation offers Save, Discard and Stay choices', (
+    tester,
+  ) async {
+    final harness = (await tester.runAsync(_Harness.create))!;
+    addTearDown(harness.dispose);
+    await harness.openNewChallan(tester);
+
+    await tester.tap(find.byIcon(Icons.groups_outlined));
+    await tester.pumpAndSettle();
+    expect(find.text('Save Changes'), findsOneWidget);
+    expect(find.text('Discard Changes'), findsOneWidget);
+    expect(find.text('Stay Here'), findsOneWidget);
+
+    await tester.tap(find.text('Stay Here'));
+    await tester.pumpAndSettle();
+    expect(
+      harness.router.routeInformationProvider.value.uri.path,
+      '/parties/${harness.partyId}/challans/new',
+    );
+
+    await tester.tap(find.byIcon(Icons.groups_outlined));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Discard Changes'));
+    await tester.pumpAndSettle();
+    expect(harness.router.routeInformationProvider.value.uri.path, '/parties');
+  });
+
+  testWidgets('both document action bars remain visible on narrow desktops', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(680, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final harness = (await tester.runAsync(_Harness.create))!;
+    addTearDown(harness.dispose);
+
+    await harness.openNewChallan(tester);
+    expect(find.text('Done'), findsOneWidget);
+    expect(find.text('Save'), findsOneWidget);
+    expect(find.byTooltip('Print'), findsOneWidget);
+    expect(find.text('Generate Bill'), findsOneWidget);
+    expect(
+      tester.getCenter(find.text('Done')).dy,
+      lessThan(tester.getCenter(find.text('Save')).dy),
+    );
+    expect(tester.takeException(), isNull);
+
+    final challan = await harness.saveChallan();
+    harness.router.go('/challans/${challan.id}/bill');
+    await harness.pump(tester);
+    expect(find.text('Done'), findsOneWidget);
+    expect(find.text('Save'), findsOneWidget);
+    expect(find.byTooltip('Print'), findsOneWidget);
+    expect(find.text('Generate Bill'), findsNothing);
+    expect(
+      tester.getCenter(find.text('Done')).dy,
+      lessThan(tester.getCenter(find.text('Save')).dy),
+    );
+    expect(tester.takeException(), isNull);
+  });
+}
+
+bool _iconEnabled(WidgetTester tester) =>
+    tester
+        .widget<IconButton>(find.byKey(const Key('document-print-action')))
+        .onPressed !=
+    null;
+
+bool _trailingEnabled(WidgetTester tester) =>
+    tester
+        .widget<ButtonStyleButton>(
+          find.byKey(const Key('document-trailing-action')),
+        )
+        .onPressed !=
+    null;
+
+Future<void> _completeChallanRow(WidgetTester tester) async {
+  await tester.enterText(
+    find.widgetWithText(TextField, 'Taka No.').first,
+    '001',
+  );
+  await tester.enterText(
+    find.widgetWithText(TextField, 'Metres').first,
+    '12.50',
+  );
+  await tester.pump();
+}
+
+Future<void> _pressShortcut(WidgetTester tester, LogicalKeyboardKey key) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+  await tester.sendKeyEvent(key);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  await tester.pump();
+}
+
+Future<void> _pumpUntil(
+  WidgetTester tester,
+  Finder finder, {
+  int attempts = 80,
+}) async {
+  for (var attempt = 0; attempt < attempts; attempt++) {
+    await tester.pump(const Duration(milliseconds: 100));
+    if (finder.evaluate().isNotEmpty) return;
+  }
+  fail('Timed out waiting for the expected widget.');
+}
+
+class _Harness {
+  _Harness._({
+    required this.database,
+    required this.root,
+    required this.partyId,
+    required this.qualityId,
+    required this.container,
+    required this.router,
+    required this.challanPdf,
+    required this.challanPrint,
+    required this.billPrint,
+  });
+
+  final AppDatabase database;
+  final Directory root;
+  final int partyId;
+  final int qualityId;
+  final ProviderContainer container;
+  final GoRouter router;
+  final _ObservedChallanPdfService challanPdf;
+  final _RecordingChallanPrintService challanPrint;
+  final _RecordingBillPrintService billPrint;
+
+  ChallanRepository get challans => container.read(challanRepositoryProvider);
+  BillRepository get bills => container.read(billRepositoryProvider);
+
+  static Future<_Harness> create({bool failFirstChallanPdf = false}) async {
+    final database = AppDatabase(NativeDatabase.memory());
+    final root = await Directory.systemTemp.createTemp(
+      'dreamt_billing_phase51_',
+    );
+    final coordinator = testCoordinator();
+    final now = DateTime.utc(2026, 8, 1);
+    coordinator.activeProfile = BusinessProfileVersion(
+      id: 1,
+      versionNumber: 1,
+      effectiveFrom: now,
+      createdAt: now,
+      updatedAt: now,
+      isActive: true,
+      isDraft: false,
+      data: validBusinessProfile(),
+    );
+    final printChallan = _RecordingChallanPrintService();
+    final printBill = _RecordingBillPrintService();
+    late final ProviderContainer container;
+    final observedPdf = _ObservedChallanPdfService(
+      root: root,
+      repositoryLookup: () => container.read(challanRepositoryProvider),
+      failFirst: failFirstChallanPdf,
+    );
+    final billPdf = _ObservedBillPdfService(root);
+    container = ProviderContainer(
+      overrides: [
+        databaseProvider.overrideWithValue(database),
+        appCoordinatorProvider.overrideWith((ref) => coordinator),
+        pdfFolderRepositoryProvider.overrideWithValue(
+          FixedPdfFolderRepository(root.path),
+        ),
+        challanPdfServiceProvider.overrideWithValue(observedPdf),
+        billPdfServiceProvider.overrideWithValue(billPdf),
+        challanPrintServiceProvider.overrideWithValue(printChallan),
+        billPrintServiceProvider.overrideWithValue(printBill),
+      ],
+    );
+    final party = await container
+        .read(partyRepositoryProvider)
+        .add(validParty());
+    final quality =
+        (await container.read(qualityRepositoryProvider).list()).single;
+    final router = container.read(routerProvider);
+    return _Harness._(
+      database: database,
+      root: root,
+      partyId: party.id,
+      qualityId: quality.id,
+      container: container,
+      router: router,
+      challanPdf: observedPdf,
+      challanPrint: printChallan,
+      billPrint: printBill,
+    );
+  }
+
+  Future<Challan> saveChallan() async {
+    final draft = ChallanDraft(
+      financialYear: '2026-27',
+      challanDate: DateTime(2026, 8, 1),
+      company: CompanySnapshot.fromProfile(
+        container.read(appCoordinatorProvider).activeProfile!,
+      ),
+      partyId: partyId,
+      party: PartySnapshot.fromParty(
+        (await container.read(partyRepositoryProvider).getById(partyId))!,
+      ),
+      broker: BrokerSnapshot.direct(),
+      quality: QualitySnapshot.fromQuality(
+        (await container.read(qualityRepositoryProvider).getById(qualityId))!,
+      ),
+      takaEntries: [
+        ChallanTakaEntry(
+          serialNumber: 1,
+          takaNumber: '001',
+          metres: Metres.parse('12.50'),
+        ),
+      ],
+    );
+    return (await container
+            .read(challanApplicationServiceProvider)
+            .saveNew(
+              draft,
+              saveToken: 'phase51-${DateTime.now().microsecondsSinceEpoch}',
+            ))
+        .challan;
+  }
+
+  Future<void> openNewChallan(WidgetTester tester) async {
+    router.go('/parties/$partyId/challans/new');
+    await pump(tester);
+  }
+
+  Future<void> pump(WidgetTester tester) async {
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> dispose() async {
+    container.dispose();
+    await database.close();
+    if (await root.exists()) await root.delete(recursive: true);
+  }
+}
+
+class _ObservedChallanPdfService implements ChallanPdfService {
+  _ObservedChallanPdfService({
+    required this.root,
+    required this.repositoryLookup,
+    required this.failFirst,
+  });
+
+  final Directory root;
+  final ChallanRepository Function() repositoryLookup;
+  final bool failFirst;
+  int calls = 0;
+  bool persistedBeforeGenerate = false;
+
+  @override
+  Future<Uint8List> buildPdf(Challan challan) async =>
+      Uint8List.fromList([challan.documentNumber, challan.currentRevision]);
+
+  @override
+  Future<GeneratedChallanPdf> generateAndSave(Challan challan) async {
+    persistedBeforeGenerate =
+        await repositoryLookup().getById(challan.id) != null;
+    calls++;
+    if (failFirst && calls == 1) {
+      throw const FileSystemException('Synthetic Phase 5.1 PDF failure');
+    }
+    final directory = Directory(
+      '${root.path}${Platform.pathSeparator}${challan.financialYear}'
+      '${Platform.pathSeparator}Challans',
+    )..createSync(recursive: true);
+    final latest = File(
+      '${directory.path}${Platform.pathSeparator}'
+      'Challan_${challan.documentNumber}.pdf',
+    );
+    final revision = File(
+      '${directory.path}${Platform.pathSeparator}'
+      'Challan_${challan.documentNumber}_r'
+      '${challan.currentRevision.toString().padLeft(3, '0')}.pdf',
+    );
+    final bytes = await buildPdf(challan);
+    latest.writeAsBytesSync(bytes, flush: true);
+    revision.writeAsBytesSync(bytes, flush: true);
+    return GeneratedChallanPdf(
+      filePath: revision.path,
+      latestFilePath: latest.path,
+      contentSha256: '1'.padLeft(64, '0'),
+      bytes: bytes,
+    );
+  }
+}
+
+class _ObservedBillPdfService implements BillPdfService {
+  _ObservedBillPdfService(this.root);
+
+  final Directory root;
+
+  @override
+  Future<Uint8List> buildPdf(Bill bill) async =>
+      Uint8List.fromList([bill.documentNumber, bill.currentRevision]);
+
+  @override
+  Future<GeneratedBillPdf> generateAndSave(Bill bill) async {
+    final directory = Directory(
+      '${root.path}${Platform.pathSeparator}${bill.financialYear}'
+      '${Platform.pathSeparator}Bills',
+    )..createSync(recursive: true);
+    final latest = File(
+      '${directory.path}${Platform.pathSeparator}Bill_${bill.documentNumber}.pdf',
+    );
+    final revision = File(
+      '${directory.path}${Platform.pathSeparator}Bill_${bill.documentNumber}'
+      '_r${bill.currentRevision.toString().padLeft(3, '0')}.pdf',
+    );
+    final bytes = await buildPdf(bill);
+    latest.writeAsBytesSync(bytes, flush: true);
+    revision.writeAsBytesSync(bytes, flush: true);
+    return GeneratedBillPdf(
+      filePath: revision.path,
+      latestFilePath: latest.path,
+      contentSha256: '2'.padLeft(64, '0'),
+      bytes: bytes,
+    );
+  }
+}
+
+class _RecordingChallanPrintService implements ChallanPrintService {
+  int calls = 0;
+
+  @override
+  Future<void> printPdf(Challan challan, String filePath) async {
+    expect(File(filePath).existsSync(), isTrue);
+    calls++;
+  }
+}
+
+class _RecordingBillPrintService implements BillPrintService {
+  int calls = 0;
+
+  @override
+  Future<void> printPdf(Bill bill, String filePath) async {
+    expect(File(filePath).existsSync(), isTrue);
+    calls++;
+  }
+}
