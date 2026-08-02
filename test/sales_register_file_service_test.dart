@@ -49,7 +49,7 @@ void main() {
     expect(await target.readAsBytes(), replacement);
     expect(
       directory.listSync().where(
-        (entry) => entry.path.contains('dreamt-backup'),
+        (entry) => entry.path.contains('speedybill-backup'),
       ),
       isEmpty,
     );

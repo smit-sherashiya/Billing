@@ -1,6 +1,6 @@
-# Dreamt Billing
+# SpeedyBill
 
-Dreamt Billing is a Windows desktop billing application for JAY TEX. Phase 7
+SpeedyBill is a Windows desktop billing application. Phase 7
 adds a production-oriented lifetime-licence service while preserving the
 verified authentication, master-data, document, export, backup, profile, and
 local-data foundation.
@@ -27,7 +27,7 @@ workbook synchronisation are intentionally not implemented.
   company-logo import, and final review.
 - Non-destructive business-profile history. Every settings save creates a new
   active version after local password confirmation.
-- Centralized developer branding with a `Dreamt Billing` text fallback. The
+- Centralized SpeedyBill branding with the supplied transparent wordmark. The
   developer/app placeholders, client company logo, and operator profile photo
   remain four explicitly separate identities.
 - PNG/JPEG client logos and operator photos are decoded and validated locally,
@@ -120,7 +120,7 @@ workbook synchronisation are intentionally not implemented.
   immutable document-logo snapshot; linked Bills reuse that snapshot, and old
   document regeneration never consults the current Business Profile logo.
 - The authenticated dashboard shows the client company identity separately
-  from the Dreamt Billing application mark and the operator avatar.
+  from the SpeedyBill application mark and the operator avatar.
 
 ## Technology and architecture
 
@@ -167,11 +167,17 @@ rolls back to the exact original database if final validation fails.
 ## Local data
 
 On Windows, `path_provider` resolves the roaming application-support directory
-from the executable metadata. With the current Windows metadata, it is:
+from the SpeedyBill executable metadata. Upgrades explicitly discover and
+reuse an existing database at the legacy location:
 
 ```text
 %APPDATA%\com.jaytex\Dreamt Billing\
 ```
+
+New installations use the SpeedyBill application-support location returned by
+`path_provider`. The legacy folder and database filename are intentionally not
+renamed in place, so an upgrade cannot strand existing users, profiles,
+licences, settings, or transactions.
 
 The application-support folder contains:
 
@@ -187,7 +193,7 @@ By default, user-facing and revision PDFs are stored under the Windows
 Documents folder:
 
 ```text
-Documents\Dreamt Billing\
+Documents\SpeedyBill\
   <financial-year>\
     Challans\
       Challan_<number>.pdf
@@ -200,12 +206,15 @@ Documents\Dreamt Billing\
 Settings -> PDF Folder can change only this root. Missing folders are created
 safely. The latest stable filename is replaced atomically after generation;
 revision PDFs and generated-document database metadata are never deleted.
+If the legacy `Documents\Dreamt Billing` folder already exists and the new
+folder does not, an upgrade continues using the legacy folder.
 
 Sales Register workbooks are written only to the local path selected in the
 Windows save dialog. Their paths are not stored in SQLite. Re-exporting queries
 the database again and therefore reflects the latest saved Bill edits.
 
-Validated data backups are managed privately under:
+Validated data backups remain managed privately under this legacy internal
+location so upgrades continue discovering existing restore points:
 
 ```text
 %LOCALAPPDATA%\com.jaytex\Dreamt Billing Backup Store\
@@ -260,7 +269,7 @@ flutter run -d windows
 The debug-only fake accepts this synthetic activation code:
 
 ```text
-DBLT-ABCDE-FGHJK-MNPQR-STUVW
+SPBL-ABCDE-FGHJK-MNPQR-STUVW
 ```
 
 That identifier is a development fixture, not a release bypass. Constructing
@@ -395,7 +404,8 @@ validation but receives no offline allowance until a signed response is saved.
 
 GST percentages and state configuration remain client-configurable. The
 application does not claim formal tax or legal certification; final production
-configuration and invoice wording should be confirmed by JAY TEX's accountant.
+configuration and invoice wording should be confirmed by the business's
+accountant.
 
 ## Challan PDF verification
 
@@ -425,7 +435,7 @@ one A4 page and rendered with Poppler for visual inspection.
 The test suite writes a representative workbook to:
 
 ```text
-output\excel\Dreamt_Billing_Sales_Register_2026-27.xlsx
+output\excel\SpeedyBill_Sales_Register_2026-27.xlsx
 ```
 
 It contains a Finalised Bill, a Cancelled Bill with retained values, a GSTIN,
@@ -448,10 +458,14 @@ Release builds require these compile-time values:
 
 ```text
 LICENSE_API_BASE_URL
-LICENSE_PRODUCT_ID=dreamt_billing
+LICENSE_PRODUCT_ID=speedybill
 LICENSE_VERIFY_PUBLIC_KEY
-LICENSE_KEY_ID
+LICENSE_KEY_ID=speedybill-staging-2026-01
 ```
+
+The licence namespace was finalized as `speedybill` before the first server,
+licence, or activation code was deployed. This does not change the legacy Dart
+package name, local database filename, or existing backup/PDF discovery paths.
 
 `LICENSE_VERIFY_PUBLIC_KEY` is a public P-256 JWK or JWK set. Private signing
 keys, the activation-code pepper, and the administrator token are Worker

@@ -51,7 +51,7 @@ void main() {
       );
       expect(avatar.foregroundImage, isA<MemoryImage>());
       expect(find.text('JAY TEX'), findsOneWidget);
-      expect(find.text('Dreamt Billing'), findsOneWidget);
+      expect(find.bySemanticsLabel('SpeedyBill logo'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -193,7 +193,13 @@ void main() {
     expect(find.text('Remove Logo'), findsOneWidget);
     expect(find.text('Save Changes'), findsOneWidget);
     expect(find.text('Business Profile version history'), findsOneWidget);
-    expect(find.byType(Image), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('company-logo-preview')),
+        matching: find.byType(Image),
+      ),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 

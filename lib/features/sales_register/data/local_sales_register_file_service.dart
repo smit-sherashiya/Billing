@@ -60,7 +60,7 @@ class LocalSalesRegisterFileService implements SalesRegisterFileService {
         return;
       }
 
-      backup = File('$path.dreamt-backup-$stamp');
+      backup = File('$path.speedybill-backup-$stamp');
       await target.rename(backup.path);
       try {
         await temporary.rename(path);

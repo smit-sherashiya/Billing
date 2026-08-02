@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-class DreamtTheme {
+class SpeedyBillTheme {
   static const _indigo = Color(0xFF233876);
   static const _teal = Color(0xFF087E8B);
   static const _surface = Color(0xFFF5F7FB);

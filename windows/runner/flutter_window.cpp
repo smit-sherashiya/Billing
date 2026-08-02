@@ -51,7 +51,7 @@ bool FlutterWindow::OnCreate() {
               GetModuleFileNameW(nullptr, executable_path, MAX_PATH);
           if (path_length == 0 || path_length == MAX_PATH) {
             result->Error("restart_failed",
-                          "Dreamt Billing could not locate its executable.");
+                          "SpeedyBill could not locate its executable.");
             return;
           }
           STARTUPINFOW startup_info{};
@@ -61,7 +61,7 @@ bool FlutterWindow::OnCreate() {
                               CREATE_NEW_PROCESS_GROUP, nullptr, nullptr,
                               &startup_info, &process_info)) {
             result->Error("restart_failed",
-                          "Dreamt Billing could not start a new process.");
+                          "SpeedyBill could not start a new process.");
             return;
           }
           CloseHandle(process_info.hThread);
@@ -115,7 +115,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       if (critical_backup_write_) {
         MessageBoxW(
             hwnd,
-            L"Dreamt Billing is finishing a critical local data operation. "
+            L"SpeedyBill is finishing a critical local data operation. "
             L"Please wait a moment and close the application again.",
             L"Finishing local data protection", MB_OK | MB_ICONINFORMATION);
         return 0;

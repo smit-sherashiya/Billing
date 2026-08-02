@@ -19,7 +19,7 @@ void main() {
         ).hasMatch(source),
         isTrue,
       );
-      expect(source, isNot(contains('Dreamt Billing')));
+      expect(source, isNot(contains('SpeedyBill')));
     }
   });
 

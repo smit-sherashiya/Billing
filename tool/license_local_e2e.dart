@@ -18,7 +18,7 @@ Future<void> main() async {
   final keyId = publicMap['kid']! as String;
   final configuration = LicenseClientConfiguration(
     apiBaseUri: api,
-    productId: 'dreamt_billing',
+    productId: 'speedybill',
     publicKeysById: {keyId: publicMap},
     primaryKeyId: keyId,
     applicationVersion: '0.7.0+1',
@@ -53,7 +53,7 @@ Future<void> main() async {
 
   final unavailableConfiguration = LicenseClientConfiguration(
     apiBaseUri: Uri.parse('http://127.0.0.1:1'),
-    productId: 'dreamt_billing',
+    productId: 'speedybill',
     publicKeysById: {keyId: publicMap},
     primaryKeyId: keyId,
     applicationVersion: '0.7.0+1',
@@ -125,7 +125,8 @@ Future<void> main() async {
   _expect(oldDevice.status, LicenseStatus.deviceMismatch, 'old-device refresh');
 
   stdout.writeln(
-    'LOCAL_E2E=PASS activation validation offline-grace grace-expiry '
+    'LOCAL_E2E=PASS product=speedybill activation-prefix=SPBL activation '
+    'validation offline-grace grace-expiry '
     'suspend reactivate revoke transfer privacy-boundary',
   );
 }

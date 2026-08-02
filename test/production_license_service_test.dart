@@ -19,7 +19,7 @@ void main() {
     signer = _EntitlementSigner();
     configuration = LicenseClientConfiguration(
       apiBaseUri: Uri.parse('https://licence.example.test'),
-      productId: 'dreamt_billing',
+      productId: 'speedybill',
       publicKeysById: {'test-key': signer.publicJwk},
       primaryKeyId: 'test-key',
       applicationVersion: '0.6.2+1',
@@ -43,7 +43,7 @@ void main() {
       expect(missing.isConfigured, isFalse);
       final http = LicenseClientConfiguration(
         apiBaseUri: Uri.parse('http://licence.example.test'),
-        productId: 'dreamt_billing',
+        productId: 'speedybill',
         publicKeysById: {'test-key': signer.publicJwk},
         primaryKeyId: 'test-key',
         applicationVersion: '0.6.2+1',
@@ -54,7 +54,7 @@ void main() {
       expect(
         LicenseClientConfiguration(
           apiBaseUri: Uri.parse('https://licence.example.test'),
-          productId: 'dreamt_billing',
+          productId: 'speedybill',
           publicKeysById: {'test-key': privateKey},
           primaryKeyId: 'test-key',
           applicationVersion: '0.6.2+1',
@@ -84,12 +84,12 @@ void main() {
       });
       final service = _service(configuration, transport, validationTime);
       final result = await service.activate(
-        activationCode: 'dblt abcde fghjk mnpqr stuvw',
+        activationCode: 'spbl abcde fghjk mnpqr stuvw',
         deviceIdentifier: device,
       );
 
       expect(result.status, LicenseStatus.active);
-      expect(result.record?.licenseIdentifier, 'DBL-TEST-LICENCE');
+      expect(result.record?.licenseIdentifier, 'SPBL-TEST-LICENCE');
       expect(result.record?.hasSignedEntitlement, isTrue);
       expect(
         result.record?.offlineValidUntil,
@@ -351,7 +351,7 @@ LicenseHttpResponse _signedResponse(
   required String status,
   required DateTime validationTime,
   String keyId = 'test-key',
-  String productId = 'dreamt_billing',
+  String productId = 'speedybill',
   String? device,
 }) {
   final envelope = signer.envelope(
@@ -433,7 +433,7 @@ class _EntitlementSigner {
             )
             as Map<String, Object?>;
     return LicenseRecord(
-      licenseIdentifier: 'DBL-TEST-LICENCE',
+      licenseIdentifier: 'SPBL-TEST-LICENCE',
       status: LicenseStatus.active,
       registeredDeviceIdentifier: device,
       registeredMobileNumber: '',
@@ -459,14 +459,14 @@ class _EntitlementSigner {
     required String status,
     required DateTime validatedAt,
     String keyId = 'test-key',
-    String productId = 'dreamt_billing',
+    String productId = 'speedybill',
   }) {
     final payload = Uint8List.fromList(
       utf8.encode(
         jsonEncode({
           'alg': 'ES256',
           'token_id': 'tok_test',
-          'licence_id': 'DBL-TEST-LICENCE',
+          'licence_id': 'SPBL-TEST-LICENCE',
           'product_id': productId,
           'device_hash': device,
           'status': status,

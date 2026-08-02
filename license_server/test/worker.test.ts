@@ -44,8 +44,9 @@ describe("production licence Worker", () => {
   it("creates a lifetime licence without storing the plaintext activation code", async () => {
     const created = await admin("POST", "/v1/admin/licenses", {});
     expect(created.response.status).toBe(201);
-    expect(created.body.activation_code).toMatch(/^DBLT-(?:[A-HJ-NP-Z2-9]{5}-){3}[A-HJ-NP-Z2-9]{5}$/);
+    expect(created.body.activation_code).toMatch(/^SPBL-(?:[A-HJ-NP-Z2-9]{5}-){3}[A-HJ-NP-Z2-9]{5}$/);
     expect(created.body.licence).toMatchObject({ lifetime: true, max_active_devices: 1, status: "active" });
+    expect((created.body.licence as Record<string, unknown>).licence_id).toMatch(/^SPBL-/);
 
     const row = await testBindings.DB.prepare("SELECT activation_code_lookup FROM licences LIMIT 1")
       .first<{ activation_code_lookup: string }>();
@@ -59,7 +60,7 @@ describe("production licence Worker", () => {
     const code = [...codes][0]!;
     expect(normalizeActivationCode(code.toLowerCase().replaceAll("-", " "))).toBe(code);
     expect(normalizeActivationCode(`${code}!`)).toBeNull();
-    expect(code.slice(5)).not.toMatch(/[01OIL]/);
+    expect(code.slice(5).replaceAll("-", "")).toMatch(/^[A-HJ-NP-Z2-9]{20}$/);
   });
 
   it("first activation succeeds, is signed, and same-device activation is idempotent", async () => {
@@ -107,7 +108,7 @@ describe("production licence Worker", () => {
   it("rotating a code rejects the old code and returns the replacement once", async () => {
     const licence = await createLicence();
     const rotated = await admin("POST", `/v1/admin/licenses/${licence.licenceId}/rotate-code`, {});
-    expect(rotated.body.activation_code).toMatch(/^DBLT-/);
+    expect(rotated.body.activation_code).toMatch(/^SPBL-/);
     expect((await activate(licence.activationCode, deviceOne)).response.status).toBe(404);
     expect((await activate(String(rotated.body.activation_code), deviceOne)).response.status).toBe(200);
   });
@@ -118,7 +119,8 @@ describe("production licence Worker", () => {
     const envelope = activated.body as unknown as SignedEnvelope;
     expect(await verifyEnvelope(envelope, publicJwk)).toBe(true);
     expect(await verifyEnvelope({ ...envelope, payload: `${envelope.payload.slice(0, -1)}A` }, publicJwk)).toBe(false);
-    expect(await verifyEnvelope({ ...envelope, signature: `${envelope.signature.slice(0, -1)}A` }, publicJwk)).toBe(false);
+    const changedSignature = `${envelope.signature[0] === "A" ? "B" : "A"}${envelope.signature.slice(1)}`;
+    expect(await verifyEnvelope({ ...envelope, signature: changedSignature }, publicJwk)).toBe(false);
     const other = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
     const otherPublic = await crypto.subtle.exportKey("jwk", other.publicKey);
     expect(await verifyEnvelope(envelope, otherPublic)).toBe(false);
@@ -190,7 +192,7 @@ describe("production licence Worker", () => {
   });
 
   it("uses HMAC-SHA256 activation lookup deterministically without plaintext", async () => {
-    const code = "DBLT-ABCDE-FGHJK-MNPQR-STUVW";
+    const code = "SPBL-ABCDE-FGHJK-MNPQR-STUVW";
     const first = await activationLookup(code, pepper);
     expect(await activationLookup(code, pepper)).toBe(first);
     expect(first).not.toContain(code);
@@ -217,7 +219,7 @@ async function createLicence(): Promise<{ licenceId: string; activationCode: str
 async function activate(code: string, device: string, version = "0.6.2+1") {
   return post("/v1/licenses/activate", {
     activation_code: code,
-    product_id: "dreamt_billing",
+    product_id: "speedybill",
     device_hash: device,
     application_version: version,
     request_nonce: "activation_request_nonce_1234",
@@ -231,7 +233,7 @@ async function validate(licenceId: string, device: string) {
 function validationBody(licenceId: string, device: string): object {
   return {
     licence_id: licenceId,
-    product_id: "dreamt_billing",
+    product_id: "speedybill",
     device_hash: device,
     application_version: "0.6.2+1",
     request_nonce: "validation_request_nonce_123",

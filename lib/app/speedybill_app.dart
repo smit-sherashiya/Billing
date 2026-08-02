@@ -1,18 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'app_branding.dart';
 import 'providers.dart';
 import 'router.dart';
 import 'theme.dart';
 
-class DreamtBillingApp extends ConsumerStatefulWidget {
-  const DreamtBillingApp({super.key});
+class SpeedyBillApp extends ConsumerStatefulWidget {
+  const SpeedyBillApp({super.key});
 
   @override
-  ConsumerState<DreamtBillingApp> createState() => _DreamtBillingAppState();
+  ConsumerState<SpeedyBillApp> createState() => _SpeedyBillAppState();
 }
 
-class _DreamtBillingAppState extends ConsumerState<DreamtBillingApp>
+class _SpeedyBillAppState extends ConsumerState<SpeedyBillApp>
     with WidgetsBindingObserver {
   @override
   void initState() {
@@ -51,9 +52,9 @@ class _DreamtBillingAppState extends ConsumerState<DreamtBillingApp>
         onPointerDown: (_) => coordinator.recordActivity(),
         onPointerSignal: (_) => coordinator.recordActivity(),
         child: MaterialApp.router(
-          title: 'Dreamt Billing',
+          title: AppBranding.applicationName,
           debugShowCheckedModeBanner: false,
-          theme: DreamtTheme.light,
+          theme: SpeedyBillTheme.light,
           routerConfig: router,
         ),
       ),

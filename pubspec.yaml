@@ -1,5 +1,6 @@
+# Legacy internal Dart package namespace; it is not displayed in the app.
 name: dreamt_billing
-description: "A secure Windows desktop billing foundation for JAY TEX."
+description: "SpeedyBill Windows desktop billing application."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -75,6 +76,11 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  assets:
+    - assets/branding/SpeedyBill-final-N2.png
+    - assets/branding/SpeedyBill-final-transparent.png
+    - assets/branding/SpeedyBill-app-icon.png
 
   # To add assets to your application, add an assets section, like this:
   # assets:

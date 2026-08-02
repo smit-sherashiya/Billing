@@ -17,13 +17,14 @@ and supplied all user-owned Cloudflare identifiers.
 ## Prepare configuration
 
 Copy `license_server/wrangler.deploy.example.jsonc` to the ignored
-`license_server/wrangler.deploy.jsonc`. Replace every `REPLACE_WITH_...` value
-with an approved user-owned value. Create D1 with Wrangler and copy its returned
-database name and ID; no example ID is valid:
+`license_server/wrangler.deploy.jsonc`. The approved Worker and D1 deployment
+name is `speedybill`; replace the remaining `REPLACE_WITH_...` values with
+approved user-owned values. Create D1 with Wrangler and copy its returned
+database ID; no example ID is valid:
 
 ```powershell
-npx wrangler d1 create <approved-database-name>
-npx wrangler d1 migrations apply <approved-database-name> --remote --config wrangler.deploy.jsonc
+npx wrangler d1 create speedybill
+npx wrangler d1 migrations apply speedybill --remote --config wrangler.deploy.jsonc
 ```
 
 For staging only, use an approved staging config with `workers_dev: true`. For
@@ -75,8 +76,8 @@ Build only after the deployed HTTPS endpoint and public JWK are approved:
 ```powershell
 flutter build windows --release `
   --dart-define=LICENSE_API_BASE_URL=https://<approved-domain> `
-  --dart-define=LICENSE_PRODUCT_ID=dreamt_billing `
-  --dart-define=LICENSE_KEY_ID=<approved-key-id> `
+  --dart-define=LICENSE_PRODUCT_ID=speedybill `
+  --dart-define=LICENSE_KEY_ID=speedybill-staging-2026-01 `
   --dart-define=LICENSE_VERIFY_PUBLIC_KEY=<public-jwk-or-jwk-set>
 ```
 

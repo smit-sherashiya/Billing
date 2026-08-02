@@ -23,7 +23,12 @@ class DriftPdfFolderRepository implements PdfFolderRepository {
   @override
   Future<String> getDefaultRootFolder() async {
     final documents = await _documentsDirectory();
-    return p.normalize(p.join(documents.path, 'Dreamt Billing'));
+    final legacy = Directory(p.join(documents.path, 'Dreamt Billing'));
+    final branded = Directory(p.join(documents.path, 'SpeedyBill'));
+    if (await legacy.exists() && !await branded.exists()) {
+      return p.normalize(legacy.path);
+    }
+    return p.normalize(branded.path);
   }
 
   @override

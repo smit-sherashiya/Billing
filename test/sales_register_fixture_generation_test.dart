@@ -35,9 +35,7 @@ void main() {
     final bytes = const XlsxSalesRegisterWorkbookService().generate(rows);
     final output = Directory('output/excel');
     await output.create(recursive: true);
-    final file = File(
-      '${output.path}/Dreamt_Billing_Sales_Register_2026-27.xlsx',
-    );
+    final file = File('${output.path}/SpeedyBill_Sales_Register_2026-27.xlsx');
     await file.writeAsBytes(bytes, flush: true);
 
     final reopened = Excel.decodeBytes(await file.readAsBytes());

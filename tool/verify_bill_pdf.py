@@ -66,7 +66,7 @@ def verify(path: Path) -> dict[str, object]:
         for label in required:
             if compact(label) not in normalized:
                 raise AssertionError(f"{path.name}: missing {label!r}")
-        if "DreamtBilling" in normalized:
+        if "SpeedyBill" in normalized:
             raise AssertionError(f"{path.name}: contains application branding")
         if "interstate" in path.name:
             if "IGST" not in normalized or "CGST" in normalized or "SGST" in normalized:
@@ -114,7 +114,7 @@ def verify_boundary(path: Path) -> dict[str, object]:
         for label in ["TAXINVOICE", "BillNo:42", "ChallanNo:42", "Round-Off"]:
             if compact(label) not in normalized:
                 raise AssertionError(f"{path.name}: missing {label!r}")
-        if "DreamtBilling" in normalized:
+        if "SpeedyBill" in normalized:
             raise AssertionError(f"{path.name}: contains application branding")
         words = page.extract_words()
         for word in words:

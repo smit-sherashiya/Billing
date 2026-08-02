@@ -91,7 +91,7 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
                 await ref.read(restoreControllerProvider).restartApplication();
               },
               icon: const Icon(Icons.restart_alt),
-              label: const Text('Restart Dreamt Billing'),
+              label: const Text('Restart SpeedyBill'),
             ),
           ],
         ),

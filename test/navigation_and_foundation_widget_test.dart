@@ -79,7 +79,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Dreamt Billing'), findsOneWidget);
+    expect(find.bySemanticsLabel('SpeedyBill logo'), findsOneWidget);
     expect(find.text('JAY TEX'), findsNothing);
     expect(find.byTooltip('Settings'), findsOneWidget);
     expect(find.byTooltip('Profile: owner'), findsOneWidget);

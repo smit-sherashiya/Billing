@@ -37,7 +37,7 @@ void main() {
   test('default and configured PDF roots use existing app settings', () async {
     expect(
       await repository.getRootFolder(),
-      '${documents.path}${Platform.pathSeparator}Dreamt Billing',
+      '${documents.path}${Platform.pathSeparator}SpeedyBill',
     );
     final selected =
         '${temporary.path}${Platform.pathSeparator}Client PDF Folder';
@@ -49,6 +49,15 @@ void main() {
     expect(settings.single.settingKey, DriftPdfFolderRepository.settingKey);
     expect(settings.single.settingValue, selected);
     expect(database.schemaVersion, AppDatabase.currentSchemaVersion);
+  });
+
+  test('legacy PDF root remains the default for an existing install', () async {
+    final legacy = Directory(
+      '${documents.path}${Platform.pathSeparator}Dreamt Billing',
+    );
+    await legacy.create(recursive: true);
+
+    expect(await repository.getDefaultRootFolder(), legacy.path);
   });
 
   test(

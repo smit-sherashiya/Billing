@@ -13,7 +13,7 @@ class FakeLicenseService implements LicenseService {
     }
   }
 
-  static const developmentLicenseIdentifier = 'DBLT-ABCDE-FGHJK-MNPQR-STUVW';
+  static const developmentLicenseIdentifier = 'SPBL-ABCDE-FGHJK-MNPQR-STUVW';
 
   final LicenseStatus? forcedValidationStatus;
   final DateTime Function() _clock;

@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.jaytex" "\0"
-            VALUE "FileDescription", "Dreamt Billing" "\0"
+            VALUE "CompanyName", "SpeedyBill" "\0"
+            VALUE "FileDescription", "SpeedyBill" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "dreamt_billing" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.jaytex. All rights reserved." "\0"
-            VALUE "OriginalFilename", "dreamt_billing.exe" "\0"
-            VALUE "ProductName", "Dreamt Billing" "\0"
+            VALUE "InternalName", "SpeedyBill" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 SpeedyBill. All rights reserved." "\0"
+            VALUE "OriginalFilename", "SpeedyBill.exe" "\0"
+            VALUE "ProductName", "SpeedyBill" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

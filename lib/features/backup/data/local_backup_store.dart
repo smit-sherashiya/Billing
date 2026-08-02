@@ -54,7 +54,8 @@ class LocalBackupStore {
 
   static const databaseEntryName = 'database.sqlite';
   static const manifestEntryName = 'manifest.json';
-  static const managedPrefix = 'Dreamt_Billing_Data_';
+  static const managedPrefix = 'SpeedyBill_Data_';
+  static const legacyManagedPrefix = 'Dreamt_Billing_Data_';
   static const backupExtension = '.dbbackup';
 
   final BackupStoreLocation _location;
@@ -88,7 +89,7 @@ class LocalBackupStore {
     await for (final entity in temporary.list(followLinks: false)) {
       if (entity is! File) continue;
       final name = p.basename(entity.path);
-      if (!name.startsWith(managedPrefix)) continue;
+      if (!_hasManagedPrefix(name)) continue;
       if (name.endsWith('.snapshot') ||
           name.endsWith('.partial') ||
           name.endsWith('.restore') ||
@@ -367,9 +368,12 @@ class LocalBackupStore {
     final name = p.basename(normalized);
     return p.isWithin(root, normalized) &&
         (parent == daily || parent == before) &&
-        name.startsWith(managedPrefix) &&
+        _hasManagedPrefix(name) &&
         name.endsWith(backupExtension);
   }
+
+  bool _hasManagedPrefix(String name) =>
+      name.startsWith(managedPrefix) || name.startsWith(legacyManagedPrefix);
 
   Future<bool> _isInsideTemporary(File file) async {
     final temporary = p.normalize(p.absolute((await temporaryDirectory).path));

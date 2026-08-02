@@ -38,7 +38,7 @@ class StartupErrorScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final coordinator = ref.watch(appCoordinatorProvider);
     return CenteredAuthShell(
-      title: 'Dreamt Billing could not start',
+      title: 'SpeedyBill could not start',
       subtitle:
           coordinator.statusMessage ??
           'The application could not safely open its local data.',

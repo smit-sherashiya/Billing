@@ -101,7 +101,7 @@ void main() {
   test('filename sanitizes financial year for Windows', () {
     expect(
       service.suggestedFileName('2026/27:*'),
-      'Dreamt_Billing_Sales_Register_2026-27-.xlsx',
+      'SpeedyBill_Sales_Register_2026-27-.xlsx',
     );
   });
 

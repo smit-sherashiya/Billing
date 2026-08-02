@@ -343,8 +343,8 @@ class HttpLicenseService implements LicenseService {
 
   static String? _normalizeActivationCode(String input) {
     final compact = input.trim().toUpperCase().replaceAll(RegExp(r'[ -]'), '');
-    if (!RegExp(r'^DBLT[A-HJ-NP-Z2-9]{20}$').hasMatch(compact)) return null;
-    return 'DBLT-${compact.substring(4, 9)}-${compact.substring(9, 14)}-'
+    if (!RegExp(r'^SPBL[A-HJ-NP-Z2-9]{20}$').hasMatch(compact)) return null;
+    return 'SPBL-${compact.substring(4, 9)}-${compact.substring(9, 14)}-'
         '${compact.substring(14, 19)}-${compact.substring(19, 24)}';
   }
 

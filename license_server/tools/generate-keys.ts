@@ -3,7 +3,7 @@ import path from "node:path";
 import { webcrypto } from "node:crypto";
 
 const outputDirectory = path.resolve(process.argv[2] ?? "generated_secrets");
-const keyId = process.argv[3] ?? `dreamt-billing-${new Date().toISOString().slice(0, 10)}`;
+const keyId = process.argv[3] ?? "speedybill-staging-2026-01";
 
 await mkdir(outputDirectory, { recursive: true, mode: 0o700 });
 const pair = await webcrypto.subtle.generateKey(

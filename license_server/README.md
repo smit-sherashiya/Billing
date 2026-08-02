@@ -1,8 +1,13 @@
-# Dreamt Billing Licence Server
+# SpeedyBill Licence Server
 
 Production-oriented Cloudflare Worker and D1 implementation for the
-`dreamt_billing` lifetime licence. This directory is operationally separate
-from Flutter and is never packaged into the Windows client.
+`speedybill` lifetime licence. This directory is operationally separate from
+Flutter and is never packaged into the Windows client.
+
+Before the first deployment, its namespace was finalized with Worker and D1
+name `speedybill`, activation-code and public licence prefix `SPBL-`, and
+staging key ID `speedybill-staging-2026-01`. The Flutter package and local data
+identifiers remain unchanged because they are separate compatibility concerns.
 
 ## Local verification
 

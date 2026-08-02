@@ -50,6 +50,10 @@ void main() {
     await excel.writeAsString('not backup data');
 
     final result = await harness.service.create(BackupType.manual);
+    expect(
+      p.basename(result.restorePoint.packagePath),
+      startsWith(LocalBackupStore.managedPrefix),
+    );
     final input = InputFileStream(result.restorePoint.packagePath);
     try {
       final archive = ZipDecoder().decodeStream(input);

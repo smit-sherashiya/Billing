@@ -1,4 +1,4 @@
-# Dreamt Billing Lifetime Licence API Contract
+# SpeedyBill Lifetime Licence API Contract
 
 Status: implemented locally for Phase 7; external deployment is not approved.
 
@@ -20,13 +20,16 @@ Activation JSON contains exactly:
 
 ```json
 {
-  "activation_code": "DBLT-XXXXX-XXXXX-XXXXX-XXXXX",
-  "product_id": "dreamt_billing",
+  "activation_code": "SPBL-XXXXX-XXXXX-XXXXX-XXXXX",
+  "product_id": "speedybill",
   "device_hash": "64 lowercase hexadecimal characters",
   "application_version": "0.7.0+1",
   "request_nonce": "base64url random value"
 }
 ```
+
+`speedybill` is the licence product identifier. It was finalized before any
+production licence records or activation codes were created.
 
 Validation replaces `activation_code` with `licence_id`. Requests are HTTPS
 JSON, capped at 8 KiB, strictly shaped, and processed through prepared D1
@@ -39,7 +42,7 @@ a generic response that does not disclose which input failed.
 {
   "payload": "base64url exact UTF-8 JSON bytes",
   "signature": "base64url raw P-256 ECDSA signature",
-  "key_id": "approved signing key identifier"
+  "key_id": "speedybill-staging-2026-01"
 }
 ```
 

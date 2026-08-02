@@ -168,7 +168,7 @@ class DocumentPdfStorageService {
         await temporary.rename(target.path);
         return;
       }
-      backup = File('${target.path}.dreamt-backup-$stamp');
+      backup = File('${target.path}.speedybill-backup-$stamp');
       await target.rename(backup.path);
       try {
         await temporary.rename(target.path);

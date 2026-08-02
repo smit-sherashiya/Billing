@@ -55,7 +55,7 @@ class _LicenseActivationScreenState
               decoration: const InputDecoration(
                 labelText: 'Activation code',
                 prefixIcon: Icon(Icons.key_outlined),
-                hintText: 'DBLT-XXXXX-XXXXX-XXXXX-XXXXX',
+                hintText: 'SPBL-XXXXX-XXXXX-XXXXX-XXXXX',
               ),
               validator: (value) => value == null || value.trim().isEmpty
                   ? 'Activation code is required.'

@@ -227,7 +227,7 @@ async function handleAdmin(request: Request, env: Env, url: URL, requestId: stri
     const lookup = await activationLookup(code, env.ACTIVATION_CODE_PEPPER);
     const licence: LicenceRow = {
       id: crypto.randomUUID(),
-      public_id: `DBL-${randomIdentifier("lic").slice(4).toUpperCase()}`,
+      public_id: `SPBL-${randomIdentifier("lic").slice(4).toUpperCase()}`,
       product_id: env.PRODUCT_ID,
       activation_code_lookup: lookup,
       status: "active",

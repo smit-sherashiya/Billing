@@ -91,7 +91,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 leading: const Icon(Icons.picture_as_pdf_outlined),
                 title: const Text('PDF Folder'),
                 subtitle: Text(
-                  path ?? 'Loading configured local folder…',
+                  path == null
+                      ? 'Loading configured local folder…'
+                      : _pdfRootLabel(path),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -121,7 +123,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const ListTile(
             contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
             leading: Icon(Icons.info_outline),
-            title: Text('About Dreamt Billing'),
+            title: Text('About SpeedyBill'),
             subtitle: Text(
               'Licence validation sends the activation code, a hashed device '
               'identifier and the application version. Business, billing and '
@@ -132,6 +134,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ],
       ),
     );
+  }
+
+  String _pdfRootLabel(String path) {
+    final legacyDefault = RegExp(r'(^|[\\/])Dreamt Billing$');
+    return legacyDefault.hasMatch(path)
+        ? 'Existing PDF folder (kept for compatibility)'
+        : path;
   }
 }
 

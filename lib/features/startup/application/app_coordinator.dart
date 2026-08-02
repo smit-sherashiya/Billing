@@ -120,7 +120,7 @@ class AppCoordinator extends ChangeNotifier {
     } catch (_) {
       errorCode = 'startup_failure';
       statusMessage =
-          'Dreamt Billing could not safely open its local data or device '
+          'SpeedyBill could not safely open its local data or device '
           'identity. No data was deleted. Review the local files and try again.';
     } finally {
       busy = false;

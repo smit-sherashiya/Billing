@@ -12,7 +12,7 @@ class WindowsDeviceIdentityService implements DeviceIdentityService {
   @override
   Future<String> getDeviceIdentifier() async {
     if (!Platform.isWindows) {
-      throw UnsupportedError('Dreamt Billing supports Windows in Phase 1.');
+      throw UnsupportedError('SpeedyBill supports Windows in Phase 1.');
     }
 
     final key = LOCAL_MACHINE.open(r'SOFTWARE\Microsoft\Cryptography');

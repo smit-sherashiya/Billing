@@ -2,7 +2,7 @@ import type { SignedEntitlementClaims, SignedEnvelope } from "./types";
 
 const encoder = new TextEncoder();
 const activationAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const activationPattern = /^DBLT-[A-HJ-NP-Z2-9]{5}(?:-[A-HJ-NP-Z2-9]{5}){3}$/;
+const activationPattern = /^SPBL-[A-HJ-NP-Z2-9]{5}(?:-[A-HJ-NP-Z2-9]{5}){3}$/;
 
 export function base64Url(bytes: Uint8Array): string {
   let binary = "";
@@ -21,13 +21,13 @@ export function generateActivationCode(random = crypto.getRandomValues.bind(cryp
       if (chars.length === 20) break;
     }
   }
-  return `DBLT-${chars.slice(0, 5).join("")}-${chars.slice(5, 10).join("")}-${chars.slice(10, 15).join("")}-${chars.slice(15, 20).join("")}`;
+  return `SPBL-${chars.slice(0, 5).join("")}-${chars.slice(5, 10).join("")}-${chars.slice(10, 15).join("")}-${chars.slice(15, 20).join("")}`;
 }
 
 export function normalizeActivationCode(input: string): string | null {
   const compact = input.trim().toUpperCase().replace(/[ -]/g, "");
-  if (!/^DBLT[A-HJ-NP-Z2-9]{20}$/.test(compact)) return null;
-  const formatted = `DBLT-${compact.slice(4, 9)}-${compact.slice(9, 14)}-${compact.slice(14, 19)}-${compact.slice(19, 24)}`;
+  if (!/^SPBL[A-HJ-NP-Z2-9]{20}$/.test(compact)) return null;
+  const formatted = `SPBL-${compact.slice(4, 9)}-${compact.slice(9, 14)}-${compact.slice(14, 19)}-${compact.slice(19, 24)}`;
   return activationPattern.test(formatted) ? formatted : null;
 }
 

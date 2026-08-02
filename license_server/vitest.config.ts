@@ -11,7 +11,7 @@ export default defineConfig(async () => {
         miniflare: {
           d1Databases: ["DB"],
           bindings: {
-            PRODUCT_ID: "dreamt_billing",
+            PRODUCT_ID: "speedybill",
             SIGNING_KEY_ID: "test-key-1",
             MINIMUM_SUPPORTED_APP_VERSION: "0.6.2",
             TEST_MIGRATIONS: migrations,

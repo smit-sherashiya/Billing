@@ -536,7 +536,7 @@ void main() {
         'updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         [
           1,
-          'DBL-PRESERVED-LICENCE',
+          'SPBL-PRESERVED-LICENCE',
           'active',
           'preserved-device-hash',
           '',
@@ -551,7 +551,7 @@ void main() {
       final migrated = AppDatabase(NativeDatabase(file));
       addTearDown(migrated.close);
       final cached = await migrated.select(migrated.licenceCache).getSingle();
-      expect(cached.licenceIdentifier, 'DBL-PRESERVED-LICENCE');
+      expect(cached.licenceIdentifier, 'SPBL-PRESERVED-LICENCE');
       expect(cached.registeredDeviceIdentifier, 'preserved-device-hash');
       expect(cached.signedPayload, isNull);
       expect(cached.signedSignature, isNull);

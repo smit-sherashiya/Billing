@@ -34,7 +34,7 @@ migrate_working_dir/
 /coverage/
 /output/
 
-# Dreamt Billing private/runtime data
+# SpeedyBill private/runtime data
 *.tmp
 *.temp
 *.sqlite
@@ -54,6 +54,8 @@ migrate_working_dir/
 secrets/
 private/
 generated_images/
+SpeedyBill Backup Store/
+# Legacy locations and filenames remain ignored for upgrade compatibility.
 Dreamt Billing Backup Store/
 profile_assets/
 uploads/
@@ -61,6 +63,7 @@ uploads/
 # Generated business documents and local exports
 **/Challans/*.pdf
 **/Bills/*.pdf
+SpeedyBill_Sales_Register_*.xlsx
 Dreamt_Billing_Sales_Register_*.xlsx
 *.part
 *.download

@@ -71,8 +71,7 @@ class RestoreService {
         return const RestoreResult(
           success: false,
           requiresRestart: false,
-          message:
-              'The selected restore point is not managed by Dreamt Billing.',
+          message: 'The selected restore point is not managed by SpeedyBill.',
         );
       }
       final selected = await store.validatePackage(selectedPackage);
@@ -184,7 +183,7 @@ class RestoreService {
             requiresRestart: true,
             message:
                 'Restore could not be completed. The original database was '
-                'put back safely. Restart Dreamt Billing to continue.',
+                'put back safely. Restart SpeedyBill to continue.',
           );
         } finally {
           await platformService.setCriticalWrite(false);
@@ -199,7 +198,7 @@ class RestoreService {
           success: true,
           requiresRestart: true,
           message:
-              'Data was restored successfully. Restart Dreamt Billing and '
+              'Data was restored successfully. Restart SpeedyBill and '
               'sign in again.',
         );
       } on Object {

@@ -108,11 +108,12 @@ function requiredEnvironment(name: string): string {
 }
 
 function requireLicenceId(value: string | undefined): asserts value is string {
-  if (!value) throw new Error("A licence identifier is required.");
+  if (!value) throw new Error("A SpeedyBill licence identifier (SPBL-...) is required.");
 }
 
 function usage(): void {
   console.error(
-    "Usage: npm run admin -- <create|list|view|suspend|reactivate|revoke|transfer|rotate-code|audit> [licence-id]",
+    "SpeedyBill licence administration\n" +
+    "Usage: npm run admin -- <create|list|view|suspend|reactivate|revoke|transfer|rotate-code|audit> [SPBL-licence-id]",
   );
 }

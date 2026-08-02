@@ -102,7 +102,7 @@ def main() -> None:
     source = (
         Path(sys.argv[1])
         if len(sys.argv) > 1
-        else Path("output/excel/Dreamt_Billing_Sales_Register_2026-27.xlsx")
+        else Path("output/excel/SpeedyBill_Sales_Register_2026-27.xlsx")
     )
     report = verify(source)
     report_path = source.with_name("verification_report.json")

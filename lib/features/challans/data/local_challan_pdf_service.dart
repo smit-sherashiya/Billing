@@ -23,7 +23,7 @@ class LocalChallanPdfService implements ChallanPdfService {
              CallbackPdfFolderRepository(
                () async => supportDirectory == null
                    ? '${(await getApplicationDocumentsDirectory()).path}'
-                         '${Platform.pathSeparator}Dreamt Billing'
+                         '${Platform.pathSeparator}SpeedyBill'
                    : (await supportDirectory()).path,
              ),
            ),

@@ -70,8 +70,8 @@ class RestoreController extends ChangeNotifier {
         success: false,
         requiresRestart: true,
         message:
-            'Restore encountered a critical error. Close and restart Dreamt '
-            'Billing before continuing.',
+            'Restore encountered a critical error. Close and restart '
+            'SpeedyBill before continuing.',
       );
       return result!;
     } finally {

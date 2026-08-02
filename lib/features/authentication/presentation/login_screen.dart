@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/app_branding.dart';
 import '../../../app/providers.dart';
 import '../../../shared/presentation/centered_auth_shell.dart';
 import '../domain/authentication_models.dart';
@@ -79,7 +80,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       subtitle: isProvisioning
           ? 'Create the one client login for this activated computer. '
                 'The password is stored only as a secure local hash.'
-          : 'Sign in to JAY TEX. Login is required every time the application starts.',
+          : 'Sign in to ${AppBranding.applicationName}. Login is required every time the application starts.',
       child: AutofillGroup(
         child: Form(
           key: _formKey,

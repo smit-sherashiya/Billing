@@ -82,7 +82,7 @@ void main() {
         expect(copy.challan.remarks, hasLength(180));
       }
       expect(RegExp(r'/Type\s*/Page\b').allMatches(source), hasLength(1));
-      expect(source, isNot(contains('Dreamt Billing')));
+      expect(source, isNot(contains('SpeedyBill')));
     },
   );
 

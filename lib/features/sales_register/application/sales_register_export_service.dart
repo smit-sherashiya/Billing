@@ -89,7 +89,7 @@ class SalesRegisterExportService {
         .replaceAll(RegExp(r'\s+'), '_')
         .replaceAll(RegExp(r'-+'), '-');
     final safeYear = sanitized.isEmpty ? 'Unknown_FY' : sanitized;
-    return 'Dreamt_Billing_Sales_Register_$safeYear.xlsx';
+    return 'SpeedyBill_Sales_Register_$safeYear.xlsx';
   }
 
   Future<void> openFolder(String savedFilePath) =>

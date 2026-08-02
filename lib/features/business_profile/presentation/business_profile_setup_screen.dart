@@ -149,7 +149,7 @@ class _BusinessProfileSetupScreenState
     }
     return Scaffold(
       appBar: AppBar(
-        title: const Text('JAY TEX · Business Profile Setup'),
+        title: const Text('SpeedyBill · Business Profile Setup'),
         automaticallyImplyLeading: false,
         actions: [
           TextButton.icon(
