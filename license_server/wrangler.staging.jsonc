@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "speedybill-license-staging",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-01",
+  "workers_dev": true,
+  "vars": {
+    "PRODUCT_ID": "speedybill",
+    "SIGNING_KEY_ID": "speedybill-staging-2026-01",
+    "MINIMUM_SUPPORTED_APP_VERSION": "0.7.0"
+  },
+  "secrets": {
+    "required": [
+      "LICENSE_SIGNING_PRIVATE_JWK",
+      "ACTIVATION_CODE_PEPPER",
+      "ADMIN_API_TOKEN"
+    ]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "speedybill-license-staging",
+      "database_id": "5d02db49-ccd3-49da-8be4-c4a572872425",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

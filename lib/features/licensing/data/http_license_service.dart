@@ -154,9 +154,16 @@ class HttpLicenseService implements LicenseService {
     if (response.statusCode == 404 ||
         response.statusCode == 400 ||
         response.statusCode == 422) {
-      return _result(
-        LicenseStatus.invalid,
-        errorCode: 'invalid_licence',
+      const errorCode = 'invalid_licence';
+      return LicenseValidationResult(
+        status: LicenseStatus.invalid,
+        checkedAt: now,
+        record: previous?.copyWith(
+          status: LicenseStatus.invalid,
+          lastValidationDate: now,
+          errorCode: errorCode,
+        ),
+        errorCode: errorCode,
         message: 'The licence details could not be verified.',
       );
     }
@@ -234,6 +241,16 @@ class HttpLicenseService implements LicenseService {
     String deviceIdentifier,
   ) {
     final now = _clock().toUtc();
+    if (_isAuthoritativelyRestricted(cached.status)) {
+      final errorCode = cached.errorCode ?? _errorCode(cached.status);
+      return LicenseValidationResult(
+        status: cached.status,
+        checkedAt: now,
+        record: cached,
+        message: _message(cached.status),
+        errorCode: errorCode,
+      );
+    }
     if (!cached.hasSignedEntitlement) {
       return _result(
         LicenseStatus.networkUnavailable,
@@ -371,4 +388,10 @@ class HttpLicenseService implements LicenseService {
     LicenseStatus.invalid => 'invalid_licence',
     _ => 'licence_validation_failed',
   };
+
+  static bool _isAuthoritativelyRestricted(LicenseStatus status) =>
+      status == LicenseStatus.invalid ||
+      status == LicenseStatus.suspended ||
+      status == LicenseStatus.revoked ||
+      status == LicenseStatus.deviceMismatch;
 }

@@ -166,6 +166,45 @@ void main() {
   });
 
   test(
+    'authoritative invalid response never uses cached offline grace',
+    () async {
+      final onlineResult =
+          await _service(
+            configuration,
+            _FakeTransport(
+              (_, _) => const LicenseHttpResponse(
+                statusCode: 404,
+                body: '{"error":"invalid_licence"}',
+                contentType: 'application/json',
+              ),
+            ),
+            validationTime,
+          ).validate(
+            cachedRecord: signer.record(
+              device: device,
+              validatedAt: validationTime.subtract(const Duration(days: 1)),
+            ),
+            deviceIdentifier: device,
+          );
+
+      expect(onlineResult.status, LicenseStatus.invalid);
+      expect(onlineResult.errorCode, 'invalid_licence');
+      expect(onlineResult.record?.status, LicenseStatus.invalid);
+      expect(onlineResult.usedOfflineGrace, isFalse);
+
+      final offlineResult = await _service(
+        configuration,
+        _FakeTransport.networkFailure(),
+        validationTime.add(const Duration(hours: 1)),
+      ).validate(cachedRecord: onlineResult.record!, deviceIdentifier: device);
+
+      expect(offlineResult.status, LicenseStatus.invalid);
+      expect(offlineResult.errorCode, 'invalid_licence');
+      expect(offlineResult.usedOfflineGrace, isFalse);
+    },
+  );
+
+  test(
     'verified revoked and suspended responses override cached grace',
     () async {
       for (final entry in {
@@ -212,6 +251,7 @@ void main() {
           deviceIdentifier: device,
         );
     expect(result.status, LicenseStatus.deviceMismatch);
+    expect(result.usedOfflineGrace, isFalse);
   });
 
   test(

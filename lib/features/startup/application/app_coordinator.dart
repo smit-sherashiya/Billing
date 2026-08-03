@@ -163,6 +163,17 @@ class AppCoordinator extends ChangeNotifier {
     }
   }
 
+  bool beginLicenseActivation() {
+    if (busy || licenseStatus != LicenseStatus.invalid) {
+      return false;
+    }
+    licenseStatus = LicenseStatus.notActivated;
+    statusMessage = null;
+    errorCode = null;
+    notifyListeners();
+    return true;
+  }
+
   Future<AuthenticationResult> login({
     required String username,
     required String password,

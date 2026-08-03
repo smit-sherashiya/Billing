@@ -51,6 +51,18 @@ void main() {
     );
   });
 
+  test('invalid and device-mismatch licences route to restricted access', () {
+    for (final status in [
+      LicenseStatus.invalid,
+      LicenseStatus.deviceMismatch,
+    ]) {
+      expect(
+        resolver.resolve(snapshot(licenseStatus: status)),
+        StartupDestination.licenseRestricted,
+      );
+    }
+  });
+
   test('network-unavailable licence routes to restricted access', () {
     expect(
       resolver.resolve(

@@ -144,6 +144,16 @@ class LicenseRestrictedScreen extends ConsumerWidget {
             icon: const Icon(Icons.refresh),
             label: const Text('Check Licence Again'),
           ),
+          if (coordinator.licenseStatus == LicenseStatus.invalid) ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: coordinator.busy
+                  ? null
+                  : coordinator.beginLicenseActivation,
+              icon: const Icon(Icons.key_outlined),
+              label: const Text('Activate Licence'),
+            ),
+          ],
           const SizedBox(height: 12),
           Text(
             coordinator.errorCode == null
