@@ -8,7 +8,7 @@ description: >
   not business rules or implementation architecture.
 ---
 
-# SpeedyBill Design System — v1.1
+# SpeedyBill Design System — v1.2
 
 ## Role of this skill
 
@@ -32,6 +32,79 @@ This skill is one part of a three-document system:
 Never use this skill to override a confirmed Product Specification business rule.
 When implementation details conflict with this skill, consult the Development
 Specification rather than inventing a new architecture.
+
+## v1.2 navigation and preview decisions
+
+### Final sidebar structure
+
+The persistent sidebar contains only the four core work destinations, in this order:
+1. Party Master
+2. Yearly Transactions
+3. Broker Master
+4. History
+
+Do not place Settings or My Profile as normal sidebar navigation items.
+
+Anchor a compact signed-in user card at the bottom-left of the sidebar. It shows the
+user profile photo when available, otherwise initials, plus the user's display name.
+Clicking the user card opens an upward anchored account popover containing:
+- My Profile
+- Change Password
+- Settings
+- About SpeedyBill
+- Log out
+
+The account popover closes on outside click or Escape. Keep its motion subtle (roughly
+120–150 ms). Settings remains the route through which secondary configuration such as
+Quality Master is accessed.
+
+The global page header should therefore focus on page/work context, current FY and
+compact System Status rather than duplicating the user profile control.
+
+### Debug-only UI preview contract
+
+SpeedyBill should have a separate developer preview entry point for UI redesign work:
+`lib/main_preview.dart`, with preview-only support code under `lib/app/preview/`.
+
+Production `lib/main.dart` must not depend on preview code and must retain all normal
+licensing, authentication, startup, backup and security behavior. Preview mode must fail
+immediately in release mode (for example via `kReleaseMode`). Do not implement a normal
+application flag such as `SKIP_LOGIN=true`.
+
+Preview mode may bypass, only for preview execution:
+- licence activation/validation and real licence-server calls,
+- login and first-user setup,
+- normal startup routing,
+- automatic backup,
+- password confirmation,
+- inactivity lock,
+- real database writes.
+
+Use Riverpod overrides/fakes and realistic in-memory sample data where the actual
+architecture permits. The repository audit/Development Specification must determine the
+exact providers and interfaces before implementation.
+
+The preview home should provide direct access to major screens including Application
+Shell, User Profile, Business Profile, Party Master, Broker Master, Challan, Bill,
+Transactions, History, Settings, and a shared component gallery. Include useful states
+such as populated, empty, loading, validation error, disabled, saved-success and relevant
+document statuses.
+
+Expected developer command: `flutter run -d windows -t lib/main_preview.dart`.
+
+### Presentation refactor guardrails
+
+The current feature-based data/domain/application architecture is not to be rewritten
+merely for the visual redesign. Strengthen the shared presentation layer incrementally.
+Likely shared categories include layout, forms, actions, data display, feedback and
+branding; theme tokens may be split into focused files as useful. Do not create folders
+or abstractions merely to match an ideal tree. Extract a shared component when repeated
+behavior or design consistency justifies it.
+
+Potential hotspots such as `app/providers.dart`, multi-screen presentation files,
+Transaction/History row duplication, ambiguous form naming, and Challan/Bill linked-update
+hooks must be inspected in the repository audit before any structural refactor. Do not
+change domain/business architecture based only on the Design System.
 
 ## v1.1 alignment note
 
