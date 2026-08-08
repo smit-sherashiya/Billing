@@ -45,8 +45,11 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('create-challan-action')), findsOneWidget);
-    final action = tester.widget<FilledButton>(
-      find.byKey(const Key('create-challan-action')),
+    final action = tester.widget<OutlinedButton>(
+      find.descendant(
+        of: find.byKey(const Key('create-challan-action')),
+        matching: find.byType(OutlinedButton),
+      ),
     );
     expect(action.onPressed, isNotNull);
 

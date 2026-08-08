@@ -7,6 +7,7 @@ import '../../features/bills/presentation/bill_editor_screen.dart';
 import '../../features/broker_master/presentation/broker_details_screen.dart';
 import '../../features/broker_master/presentation/broker_editor_screen.dart';
 import '../../features/broker_master/presentation/broker_list_screen.dart';
+import '../../features/broker_master/application/broker_list_controller.dart';
 import '../../features/business_profile/presentation/business_profile_settings_screen.dart';
 import '../../features/challans/presentation/bill_pending_screen.dart';
 import '../../features/challans/presentation/challan_details_screen.dart';
@@ -15,6 +16,7 @@ import '../../features/history/presentation/history_screen.dart';
 import '../../features/party_master/presentation/party_details_screen.dart';
 import '../../features/party_master/presentation/party_editor_screen.dart';
 import '../../features/party_master/presentation/party_list_screen.dart';
+import '../../features/party_master/application/party_list_controller.dart';
 import '../../features/quality_master/presentation/quality_master_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/transactions/presentation/transaction_details_screen.dart';
@@ -26,6 +28,7 @@ import '../../shared/presentation/desktop_shell.dart';
 import '../app_branding.dart';
 import '../providers.dart';
 import '../theme.dart';
+import 'preview_fakes.dart';
 import 'preview_gallery.dart';
 
 class PreviewApp extends StatefulWidget {
@@ -115,6 +118,22 @@ GoRouter _buildPreviewRouter(String initialLocation) => GoRouter(
           builder: (context, state) => const PartyListScreen(),
         ),
         GoRoute(
+          path: '/parties-empty',
+          builder: (context, state) => ProviderScope(
+            overrides: [
+              partyListControllerProvider.overrideWith(
+                (ref) => PartyListController(PreviewPartyRepository(const [])),
+              ),
+            ],
+            child: const PartyListScreen(),
+          ),
+        ),
+        GoRoute(
+          path: '/parties-no-results',
+          builder: (context, state) =>
+              const PartyListScreen(initialQuery: 'No matching Party 99999'),
+        ),
+        GoRoute(
           path: '/parties/new',
           builder: (context, state) => const PartyEditorScreen(),
         ),
@@ -139,6 +158,23 @@ GoRouter _buildPreviewRouter(String initialLocation) => GoRouter(
         GoRoute(
           path: '/brokers',
           builder: (context, state) => const BrokerListScreen(),
+        ),
+        GoRoute(
+          path: '/brokers-empty',
+          builder: (context, state) => ProviderScope(
+            overrides: [
+              brokerListControllerProvider.overrideWith(
+                (ref) =>
+                    BrokerListController(PreviewBrokerRepository(const [])),
+              ),
+            ],
+            child: const BrokerListScreen(),
+          ),
+        ),
+        GoRoute(
+          path: '/brokers-no-results',
+          builder: (context, state) =>
+              const BrokerListScreen(initialQuery: 'No matching Broker 99999'),
         ),
         GoRoute(
           path: '/brokers/new',

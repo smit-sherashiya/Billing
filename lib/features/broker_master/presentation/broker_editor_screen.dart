@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/providers.dart';
+import '../../../shared/presentation/design_system/design_system.dart';
 import '../../../shared/presentation/desktop_shell.dart';
 import '../../../shared/presentation/unsaved_changes_guard.dart';
 import '../domain/broker.dart';
@@ -189,65 +190,57 @@ class _BrokerEditorScreenState extends ConsumerState<BrokerEditorScreen> {
   @override
   Widget build(BuildContext context) {
     final content = _loading
-        ? const Center(child: CircularProgressIndicator())
+        ? const SpeedyLoadingState(message: 'Loading Broker form…')
         : _form == null
-        ? Center(child: Text(_errorMessage ?? 'Broker not found.'))
+        ? SpeedyErrorState(
+            title: 'Broker form is unavailable',
+            message: _errorMessage ?? 'Broker not found.',
+            actionLabel: null,
+          )
         : SingleChildScrollView(
-            padding: const EdgeInsets.all(28),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 980),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      _isEditing ? 'Edit Broker' : 'Add Broker',
-                      style: Theme.of(context).textTheme.headlineLarge,
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Broker information is maintained locally for future selection.',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    BrokerForm(controller: _form!, errors: _errors),
-                    if (_errorMessage != null) ...[
-                      const SizedBox(height: 16),
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        color: Theme.of(context).colorScheme.errorContainer,
-                        child: Text(_errorMessage!),
-                      ),
-                    ],
-                    const SizedBox(height: 20),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        OutlinedButton(
-                          onPressed: _saving ? null : _cancel,
-                          child: const Text('Cancel'),
-                        ),
-                        const SizedBox(width: 12),
-                        FilledButton.icon(
-                          onPressed: _saving ? null : _save,
-                          icon: _saving
-                              ? const SizedBox.square(
-                                  dimension: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Icon(Icons.save_outlined),
-                          label: Text(
-                            _isEditing ? 'Save Changes' : 'Add Broker',
-                          ),
-                        ),
-                      ],
+            child: SpeedyResponsiveContainer(
+              maxWidth: SpeedyLayout.formContentWidth,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SpeedyPageHeader(
+                    title: _isEditing ? 'Edit Broker' : 'Add Broker',
+                    subtitle:
+                        'Maintain Broker information used during Challan '
+                        'entry.',
+                  ),
+                  const SizedBox(height: SpeedySpacing.lg),
+                  BrokerForm(controller: _form!, errors: _errors),
+                  if (_errorMessage != null) ...[
+                    const SizedBox(height: SpeedySpacing.md),
+                    SpeedyInlineFeedback(
+                      message: _errorMessage!,
+                      tone: SpeedyFeedbackTone.error,
                     ),
                   ],
-                ),
+                  const SizedBox(height: SpeedySpacing.lg),
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: SpeedySpacing.xs,
+                    runSpacing: SpeedySpacing.xs,
+                    children: [
+                      SpeedyButton.secondary(
+                        label: 'Cancel',
+                        onPressed: _saving ? null : _cancel,
+                      ),
+                      SpeedyButton.primary(
+                        key: const Key('save-broker-action'),
+                        label: _saving
+                            ? 'Saving…'
+                            : _isEditing
+                            ? 'Save Changes'
+                            : 'Add Broker',
+                        icon: Icons.save_outlined,
+                        onPressed: _saving ? null : _save,
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
           );

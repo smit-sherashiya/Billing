@@ -6,27 +6,33 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/providers.dart';
 import '../../../core/models/active_status_filter.dart';
+import '../../../shared/presentation/design_system/design_system.dart';
 import '../../../shared/presentation/desktop_shell.dart';
-import '../../../shared/presentation/intentional_empty_state.dart';
 import '../application/party_list_controller.dart';
 import '../domain/party.dart';
 
 class PartyListScreen extends ConsumerStatefulWidget {
-  const PartyListScreen({super.key});
+  const PartyListScreen({super.key, this.initialQuery = ''});
+
+  final String initialQuery;
 
   @override
   ConsumerState<PartyListScreen> createState() => _PartyListScreenState();
 }
 
 class _PartyListScreenState extends ConsumerState<PartyListScreen> {
-  final _searchController = TextEditingController();
+  late final TextEditingController _searchController;
   Timer? _searchDebounce;
 
   @override
   void initState() {
     super.initState();
+    _searchController = TextEditingController(text: widget.initialQuery);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(partyListControllerProvider).load();
+      final controller = ref.read(partyListControllerProvider);
+      widget.initialQuery.isEmpty
+          ? controller.load()
+          : controller.setQuery(widget.initialQuery);
     });
   }
 
@@ -78,199 +84,186 @@ class _PartyListScreenState extends ConsumerState<PartyListScreen> {
     return DesktopShell(
       selectedIndex: 0,
       title: 'Party Master',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 22, 24, 16),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final narrow = constraints.maxWidth < 760;
-                return Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    SizedBox(
-                      width: narrow ? constraints.maxWidth : 380,
-                      child: TextField(
-                        key: const Key('party-search'),
-                        controller: _searchController,
-                        onChanged: _search,
-                        decoration: const InputDecoration(
-                          prefixIcon: Icon(Icons.search),
-                          hintText:
-                              'Search name, contact, mobile, GSTIN or PAN',
-                        ),
-                      ),
-                    ),
-                    SizedBox(
-                      width: narrow ? 190 : 170,
-                      child: DropdownButtonFormField<ActiveStatusFilter>(
-                        initialValue: controller.status,
-                        decoration: const InputDecoration(labelText: 'Status'),
-                        items: const [
-                          DropdownMenuItem(
-                            value: ActiveStatusFilter.active,
-                            child: Text('Active'),
-                          ),
-                          DropdownMenuItem(
-                            value: ActiveStatusFilter.inactive,
-                            child: Text('Inactive'),
-                          ),
-                          DropdownMenuItem(
-                            value: ActiveStatusFilter.all,
-                            child: Text('All'),
-                          ),
-                        ],
-                        onChanged: (value) {
-                          if (value != null) {
-                            ref
-                                .read(partyListControllerProvider)
-                                .setStatus(value);
-                          }
-                        },
-                      ),
-                    ),
-                    FilledButton.icon(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final gutter = SpeedyLayout.pageGutterFor(constraints.maxWidth);
+          return Padding(
+            padding: EdgeInsets.all(gutter),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SpeedyPageHeader(
+                  title: 'Party Master',
+                  subtitle:
+                      'Maintain customer identity, contact, tax, and delivery '
+                      'details.',
+                  actions: [
+                    SpeedyButton.primary(
+                      key: const Key('add-party-action'),
+                      label: 'Add Party',
+                      icon: Icons.add,
                       onPressed: () => context.go('/parties/new'),
-                      icon: const Icon(Icons.add),
-                      label: const Text('Add Party'),
                     ),
                   ],
-                );
-              },
+                ),
+                const SizedBox(height: SpeedySpacing.md),
+                SurfacePanel(
+                  padding: const EdgeInsets.all(SpeedySpacing.sm),
+                  child: LayoutBuilder(
+                    builder: (context, toolbarConstraints) => Wrap(
+                      spacing: SpeedySpacing.xs,
+                      runSpacing: SpeedySpacing.xs,
+                      children: [
+                        SizedBox(
+                          key: const Key('party-search'),
+                          width: toolbarConstraints.maxWidth < 720
+                              ? toolbarConstraints.maxWidth
+                              : 340,
+                          child: SpeedySearchField(
+                            controller: _searchController,
+                            hintText: 'Search Party, mobile, GSTIN, or PAN',
+                            semanticLabel: 'Search parties',
+                            onChanged: _search,
+                          ),
+                        ),
+                        SizedBox(
+                          width: 176,
+                          child: DropdownButtonFormField<ActiveStatusFilter>(
+                            key: ValueKey(
+                              'party-status-${controller.status.name}',
+                            ),
+                            initialValue: controller.status,
+                            decoration: const InputDecoration(
+                              labelText: 'Status',
+                            ),
+                            items: const [
+                              DropdownMenuItem(
+                                value: ActiveStatusFilter.active,
+                                child: Text('Active'),
+                              ),
+                              DropdownMenuItem(
+                                value: ActiveStatusFilter.inactive,
+                                child: Text('Inactive'),
+                              ),
+                              DropdownMenuItem(
+                                value: ActiveStatusFilter.all,
+                                child: Text('All'),
+                              ),
+                            ],
+                            onChanged: (value) {
+                              if (value != null) {
+                                ref
+                                    .read(partyListControllerProvider)
+                                    .setStatus(value);
+                              }
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: SpeedySpacing.md),
+                Expanded(child: _content(controller)),
+              ],
             ),
-          ),
-          const Divider(height: 1),
-          Expanded(child: _content(context, controller)),
-        ],
+          );
+        },
       ),
     );
   }
 
-  Widget _content(BuildContext context, PartyListController controller) {
+  Widget _content(PartyListController controller) {
     if (controller.loading) {
-      return const Center(child: CircularProgressIndicator());
+      return const SpeedyLoadingState(message: 'Loading parties…');
     }
-    if (controller.errorMessage != null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(controller.errorMessage!),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: () => ref.read(partyListControllerProvider).load(),
-              icon: const Icon(Icons.refresh),
-              label: const Text('Try Again'),
-            ),
-          ],
+    if (controller.errorMessage case final message?) {
+      return SpeedyErrorState(
+        title: 'Parties could not be loaded',
+        message: message,
+        onAction: controller.load,
+      );
+    }
+    if (controller.parties.isEmpty) {
+      final filtered = controller.query.isNotEmpty;
+      return SpeedyEmptyState(
+        key: const Key('party-empty-state'),
+        icon: filtered ? Icons.search_off_outlined : Icons.groups_outlined,
+        title: filtered
+            ? 'No matching parties'
+            : 'No ${_statusLabel(controller.status)} parties',
+        message: filtered
+            ? 'Try a different name, contact, mobile number, GSTIN, or PAN.'
+            : 'Add a Party to begin maintaining the Party Master.',
+        actionLabel: filtered ? 'Clear search' : 'Add Party',
+        onAction: filtered
+            ? () {
+                _searchController.clear();
+                ref.read(partyListControllerProvider).setQuery('');
+              }
+            : () => context.go('/parties/new'),
+      );
+    }
+    return Column(
+      children: [
+        const _MasterListHeader(),
+        Expanded(
+          child: ListView.builder(
+            key: const Key('party-list'),
+            itemCount: controller.parties.length,
+            itemBuilder: (context, index) {
+              final party = controller.parties[index];
+              final details = party.details;
+              return SpeedyMasterRecordRow(
+                key: ValueKey('party-row-${party.id}'),
+                moreMenuKey: ValueKey('party-more-${party.id}'),
+                title: details.partyName,
+                metadata:
+                    [
+                          details.contactPersonName,
+                          details.mobileNumber,
+                          details.billingCity,
+                          details.gstin == null
+                              ? null
+                              : 'GSTIN ${details.gstin}',
+                        ]
+                        .whereType<String>()
+                        .where((value) => value.isNotEmpty)
+                        .toList(),
+                isActive: party.isActive,
+                onView: () => context.go('/parties/${party.id}'),
+                onEdit: () => context.go('/parties/${party.id}/edit'),
+                onToggleActive: () => _changeActiveState(party),
+              );
+            },
+          ),
         ),
-      );
-    }
-    final parties = controller.parties;
-    if (parties.isEmpty) {
-      return IntentionalEmptyState(
-        icon: Icons.groups_outlined,
-        title: controller.query.isEmpty
-            ? 'No ${controller.status == ActiveStatusFilter.inactive ? 'inactive' : 'active'} parties'
-            : 'No matching parties',
-        message: controller.query.isEmpty
-            ? 'Add the first party to begin maintaining the local Party Master.'
-            : 'Try a different name, contact, mobile number, GSTIN, or PAN.',
-      );
-    }
-    return ListView.builder(
-      key: const Key('party-list'),
-      itemCount: parties.length,
-      itemExtent: 78,
-      itemBuilder: (context, index) {
-        final party = parties[index];
-        return _PartyListTile(
-          party: party,
-          onDetails: () => context.go('/parties/${party.id}'),
-          onEdit: () => context.go('/parties/${party.id}/edit'),
-          onToggleActive: () => _changeActiveState(party),
-        );
-      },
+      ],
     );
   }
+
+  String _statusLabel(ActiveStatusFilter status) => switch (status) {
+    ActiveStatusFilter.active => 'active',
+    ActiveStatusFilter.inactive => 'inactive',
+    ActiveStatusFilter.all => 'saved',
+  };
 }
 
-class _PartyListTile extends StatelessWidget {
-  const _PartyListTile({
-    required this.party,
-    required this.onDetails,
-    required this.onEdit,
-    required this.onToggleActive,
-  });
-
-  final Party party;
-  final VoidCallback onDetails;
-  final VoidCallback onEdit;
-  final VoidCallback onToggleActive;
+class _MasterListHeader extends StatelessWidget {
+  const _MasterListHeader();
 
   @override
-  Widget build(BuildContext context) {
-    final contact = [
-      party.details.contactPersonName,
-      party.details.mobileNumber,
-      party.details.billingCity,
-    ].whereType<String>().where((value) => value.isNotEmpty).join(' · ');
-    return Material(
-      color: Colors.white,
-      child: InkWell(
-        onTap: onDetails,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 22),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      party.details.partyName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      contact.isEmpty ? 'No contact details' : contact,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-              Chip(label: Text(party.isActive ? 'Active' : 'Inactive')),
-              IconButton(
-                tooltip: 'View party details',
-                onPressed: onDetails,
-                icon: const Icon(Icons.visibility_outlined),
-              ),
-              IconButton(
-                tooltip: 'Edit party',
-                onPressed: onEdit,
-                icon: const Icon(Icons.edit_outlined),
-              ),
-              IconButton(
-                tooltip: party.isActive ? 'Deactivate party' : 'Activate party',
-                onPressed: onToggleActive,
-                icon: Icon(
-                  party.isActive
-                      ? Icons.pause_circle_outline
-                      : Icons.play_circle_outline,
-                ),
-              ),
-            ],
-          ),
+  Widget build(BuildContext context) => Container(
+    height: 36,
+    padding: const EdgeInsets.symmetric(horizontal: SpeedySpacing.md),
+    color: Theme.of(context).colorScheme.surfaceContainerLow,
+    child: Row(
+      children: [
+        Expanded(
+          child: Text('PARTY', style: Theme.of(context).textTheme.labelSmall),
         ),
-      ),
-    );
-  }
+        Text('STATUS / ACTIONS', style: Theme.of(context).textTheme.labelSmall),
+      ],
+    ),
+  );
 }

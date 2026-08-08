@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../shared/presentation/design_system/design_system.dart';
 import '../domain/broker.dart';
 
 class BrokerFormController extends ChangeNotifier {
@@ -93,40 +94,60 @@ class BrokerForm extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fields = [
-      _field(controller.brokerName, 'Broker name', 'brokerName'),
-      _field(
-        controller.contactPersonName,
-        'Contact-person name',
-        'contactPersonName',
-      ),
-      _field(controller.mobileNumber, 'Mobile number', 'mobileNumber'),
-      _field(
-        controller.alternateMobileNumber,
-        'Alternate mobile number',
-        'alternateMobileNumber',
-      ),
-      _field(controller.email, 'Email', 'email'),
-      _field(controller.addressLine1, 'Address line 1', 'addressLine1'),
-      _field(controller.addressLine2, 'Address line 2', 'addressLine2'),
-      _field(controller.city, 'City', 'city'),
-      _field(controller.state, 'State', 'state'),
-      _field(controller.pinCode, 'PIN code', 'pinCode'),
-      _field(controller.notes, 'Notes', 'notes', maxLines: 4),
-    ];
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth >= 760
-            ? (constraints.maxWidth - 14) / 2
-            : constraints.maxWidth;
-        return Wrap(
-          spacing: 14,
-          runSpacing: 14,
-          children: [
-            for (final field in fields) SizedBox(width: width, child: field),
-          ],
-        );
-      },
+    return Column(
+      children: [
+        SpeedySection(
+          title: 'Identity and contact',
+          subtitle:
+              'Broker name is required. Mobile remains optional in the current product rules.',
+          child: _FieldGrid(
+            children: [
+              _field(controller.brokerName, 'Broker name *', 'brokerName'),
+              _field(
+                controller.contactPersonName,
+                'Contact person (optional)',
+                'contactPersonName',
+              ),
+              _field(
+                controller.mobileNumber,
+                'Mobile number (optional)',
+                'mobileNumber',
+              ),
+              _field(
+                controller.alternateMobileNumber,
+                'Alternate mobile (optional)',
+                'alternateMobileNumber',
+              ),
+              _field(controller.email, 'Email (optional)', 'email'),
+            ],
+          ),
+        ),
+        const SizedBox(height: SpeedySpacing.md),
+        SpeedySection(
+          title: 'Address',
+          subtitle: 'Optional contact address.',
+          child: _FieldGrid(
+            children: [
+              _field(controller.addressLine1, 'Address line 1', 'addressLine1'),
+              _field(controller.addressLine2, 'Address line 2', 'addressLine2'),
+              _field(controller.city, 'City', 'city'),
+              _field(controller.state, 'State', 'state'),
+              _field(controller.pinCode, 'PIN code', 'pinCode'),
+            ],
+          ),
+        ),
+        const SizedBox(height: SpeedySpacing.md),
+        SpeedySection(
+          title: 'Notes',
+          subtitle: 'Optional internal notes.',
+          child: _field(
+            controller.notes,
+            'Notes (optional)',
+            'notes',
+            maxLines: 4,
+          ),
+        ),
+      ],
     );
   }
 
@@ -145,4 +166,26 @@ class BrokerForm extends StatelessWidget {
       decoration: InputDecoration(labelText: label, errorText: errors[key]),
     );
   }
+}
+
+class _FieldGrid extends StatelessWidget {
+  const _FieldGrid({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final width = constraints.maxWidth >= 680
+          ? (constraints.maxWidth - SpeedySpacing.sm) / 2
+          : constraints.maxWidth;
+      return Wrap(
+        spacing: SpeedySpacing.sm,
+        runSpacing: SpeedySpacing.sm,
+        children: [
+          for (final child in children) SizedBox(width: width, child: child),
+        ],
+      );
+    },
+  );
 }

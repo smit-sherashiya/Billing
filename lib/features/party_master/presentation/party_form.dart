@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../shared/presentation/design_system/design_system.dart';
 import '../domain/party.dart';
 
 class PartyFormController extends ChangeNotifier {
@@ -155,94 +156,142 @@ class PartyForm extends StatelessWidget {
       builder: (context, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _Section(
+          SpeedySection(
             title: 'Identity and contact',
-            children: [
-              _field(controller.partyName, 'Party/legal name', 'partyName'),
-              _field(
-                controller.contactPersonName,
-                'Contact-person name',
-                'contactPersonName',
-              ),
-              _field(controller.mobileNumber, 'Mobile number', 'mobileNumber'),
-              _field(
-                controller.alternateMobileNumber,
-                'Alternate mobile number',
-                'alternateMobileNumber',
-              ),
-              _field(controller.email, 'Email', 'email'),
-            ],
+            subtitle:
+                'Party/legal name is required. Contact fields are optional.',
+            child: _FieldGrid(
+              children: [
+                _field(controller.partyName, 'Party/legal name *', 'partyName'),
+                _field(
+                  controller.contactPersonName,
+                  'Contact person (optional)',
+                  'contactPersonName',
+                ),
+                _field(
+                  controller.mobileNumber,
+                  'Mobile number (optional)',
+                  'mobileNumber',
+                ),
+                _field(
+                  controller.alternateMobileNumber,
+                  'Alternate mobile (optional)',
+                  'alternateMobileNumber',
+                ),
+                _field(controller.email, 'Email (optional)', 'email'),
+              ],
+            ),
           ),
-          _Section(
+          const SizedBox(height: SpeedySpacing.md),
+          SpeedySection(
             title: 'Billing address',
-            children: [
-              _field(
-                controller.billingAddressLine1,
-                'Billing address line 1',
-                'billingAddressLine1',
-              ),
-              _field(
-                controller.billingAddressLine2,
-                'Billing address line 2',
-                'billingAddressLine2',
-              ),
-              _field(controller.billingCity, 'City', 'billingCity'),
-              _field(controller.billingState, 'State', 'billingState'),
-              _field(
-                controller.billingStateCode,
-                'State code',
-                'billingStateCode',
-              ),
-              _field(controller.billingPinCode, 'PIN code', 'billingPinCode'),
-            ],
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Shipping address same as billing'),
-            value: controller.shippingSameAsBilling,
-            onChanged: controller.setShippingSameAsBilling,
-          ),
-          if (!controller.shippingSameAsBilling)
-            _Section(
-              title: 'Shipping address',
+            subtitle: 'Optional default billing destination.',
+            child: _FieldGrid(
               children: [
                 _field(
-                  controller.shippingAddressLine1,
-                  'Shipping address line 1',
-                  'shippingAddressLine1',
+                  controller.billingAddressLine1,
+                  'Address line 1',
+                  'billingAddressLine1',
                 ),
                 _field(
-                  controller.shippingAddressLine2,
-                  'Shipping address line 2',
-                  'shippingAddressLine2',
+                  controller.billingAddressLine2,
+                  'Address line 2',
+                  'billingAddressLine2',
                 ),
-                _field(controller.shippingCity, 'City', 'shippingCity'),
-                _field(controller.shippingState, 'State', 'shippingState'),
+                _field(controller.billingCity, 'City', 'billingCity'),
+                _field(controller.billingState, 'State', 'billingState'),
                 _field(
-                  controller.shippingStateCode,
+                  controller.billingStateCode,
                   'State code',
-                  'shippingStateCode',
+                  'billingStateCode',
                 ),
-                _field(
-                  controller.shippingPinCode,
-                  'PIN code',
-                  'shippingPinCode',
+                _field(controller.billingPinCode, 'PIN code', 'billingPinCode'),
+              ],
+            ),
+          ),
+          const SizedBox(height: SpeedySpacing.md),
+          SpeedySection(
+            title: 'Shipping address',
+            subtitle: 'Defaults to billing unless a separate address is saved.',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Shipping address same as billing'),
+                  value: controller.shippingSameAsBilling,
+                  onChanged: controller.setShippingSameAsBilling,
+                ),
+                if (!controller.shippingSameAsBilling) ...[
+                  const SizedBox(height: SpeedySpacing.sm),
+                  _FieldGrid(
+                    children: [
+                      _field(
+                        controller.shippingAddressLine1,
+                        'Address line 1',
+                        'shippingAddressLine1',
+                      ),
+                      _field(
+                        controller.shippingAddressLine2,
+                        'Address line 2',
+                        'shippingAddressLine2',
+                      ),
+                      _field(controller.shippingCity, 'City', 'shippingCity'),
+                      _field(
+                        controller.shippingState,
+                        'State',
+                        'shippingState',
+                      ),
+                      _field(
+                        controller.shippingStateCode,
+                        'State code',
+                        'shippingStateCode',
+                      ),
+                      _field(
+                        controller.shippingPinCode,
+                        'PIN code',
+                        'shippingPinCode',
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: SpeedySpacing.md),
+          SpeedySection(
+            title: 'Tax and notes',
+            subtitle: controller.gstRegistered
+                ? 'GSTIN is required for a GST-registered Party.'
+                : 'Tax identifiers and notes are optional.',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('GST-registered party'),
+                  value: controller.gstRegistered,
+                  onChanged: controller.setGstRegistered,
+                ),
+                const SizedBox(height: SpeedySpacing.sm),
+                _FieldGrid(
+                  children: [
+                    _field(
+                      controller.gstin,
+                      controller.gstRegistered ? 'GSTIN *' : 'GSTIN (optional)',
+                      'gstin',
+                    ),
+                    _field(controller.pan, 'PAN (optional)', 'pan'),
+                    _field(
+                      controller.notes,
+                      'Notes (optional)',
+                      'notes',
+                      maxLines: 4,
+                    ),
+                  ],
                 ),
               ],
             ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('GST-registered party'),
-            value: controller.gstRegistered,
-            onChanged: controller.setGstRegistered,
-          ),
-          _Section(
-            title: 'Tax and notes',
-            children: [
-              _field(controller.gstin, 'GSTIN', 'gstin'),
-              _field(controller.pan, 'PAN', 'pan'),
-              _field(controller.notes, 'Notes', 'notes', maxLines: 4),
-            ],
           ),
         ],
       ),
@@ -266,38 +315,24 @@ class PartyForm extends StatelessWidget {
   }
 }
 
-class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.children});
+class _FieldGrid extends StatelessWidget {
+  const _FieldGrid({required this.children});
 
-  final String title;
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 22),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final width = constraints.maxWidth >= 680
+          ? (constraints.maxWidth - SpeedySpacing.sm) / 2
+          : constraints.maxWidth;
+      return Wrap(
+        spacing: SpeedySpacing.sm,
+        runSpacing: SpeedySpacing.sm,
         children: [
-          Text(title, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 12),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final width = constraints.maxWidth >= 760
-                  ? (constraints.maxWidth - 14) / 2
-                  : constraints.maxWidth;
-              return Wrap(
-                spacing: 14,
-                runSpacing: 14,
-                children: [
-                  for (final child in children)
-                    SizedBox(width: width, child: child),
-                ],
-              );
-            },
-          ),
+          for (final child in children) SizedBox(width: width, child: child),
         ],
-      ),
-    );
-  }
+      );
+    },
+  );
 }
