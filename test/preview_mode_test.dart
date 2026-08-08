@@ -119,6 +119,13 @@ void main() {
     '/settings/qualities': 'Quality Master',
     '/settings': 'Settings',
     '/history': 'Document History',
+    '/history-empty': 'No document history yet',
+    '/history-no-results': 'No matching history',
+    '/history/transactions/1': 'Revision History',
+    '/history/challans/1/revisions/2': 'CURRENT',
+    '/history/challans/1/revisions/1': 'OLD VERSION',
+    '/history/bills/1/revisions/1': 'OLD VERSION',
+    '/history/transactions/3': 'Cancelled',
   }.entries) {
     testWidgets('preview reaches protected route ${route.key}', (tester) async {
       await _setDesktopSize(tester);

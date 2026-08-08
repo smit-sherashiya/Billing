@@ -65,6 +65,36 @@ void main() {
     expect(find.text('Welcome back'), findsOneWidget);
   });
 
+  testWidgets('authenticated History revision route remains protected', (
+    tester,
+  ) async {
+    final coordinator = testCoordinator();
+    final container = ProviderContainer(
+      overrides: [
+        appCoordinatorProvider.overrideWith((ref) => coordinator),
+        challanRepositoryProvider.overrideWithValue(_EmptyChallanRepository()),
+        ..._shellOverrides,
+      ],
+    );
+    addTearDown(container.dispose);
+    final router = container.read(routerProvider)
+      ..go('/history/challans/1/revisions/1');
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      router.routeInformationProvider.value.uri.path,
+      '/history/challans/1/revisions/1',
+    );
+    expect(find.text('Revision Snapshot'), findsWidgets);
+    expect(find.text('Login'), findsNothing);
+  });
+
   testWidgets('sidebar order and developer branding are correct', (
     tester,
   ) async {

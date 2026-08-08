@@ -13,6 +13,7 @@ import '../../features/challans/presentation/bill_pending_screen.dart';
 import '../../features/challans/presentation/challan_details_screen.dart';
 import '../../features/challans/presentation/challan_editor_screen.dart';
 import '../../features/history/presentation/history_screen.dart';
+import '../../features/history/presentation/revision_history_screen.dart';
 import '../../features/party_master/presentation/party_details_screen.dart';
 import '../../features/party_master/presentation/party_editor_screen.dart';
 import '../../features/party_master/presentation/party_list_screen.dart';
@@ -232,6 +233,44 @@ GoRouter _buildPreviewRouter(String initialLocation) => GoRouter(
         GoRoute(
           path: '/history',
           builder: (context, state) => const HistoryScreen(),
+        ),
+        GoRoute(
+          path: '/history-empty',
+          builder: (context, state) => ProviderScope(
+            overrides: [
+              documentTransactionRepositoryProvider.overrideWithValue(
+                const _EmptyPreviewTransactionRepository(),
+              ),
+            ],
+            child: const HistoryScreen(),
+          ),
+        ),
+        GoRoute(
+          path: '/history-no-results',
+          builder: (context, state) =>
+              const HistoryScreen(initialQuery: 'No matching document 99999'),
+        ),
+        GoRoute(
+          path: '/history/transactions/:challanId',
+          builder: (context, state) => TransactionRevisionHistoryScreen(
+            challanId: int.parse(state.pathParameters['challanId']!),
+          ),
+        ),
+        GoRoute(
+          path: '/history/challans/:challanId/revisions/:revisionNumber',
+          builder: (context, state) => RevisionSnapshotScreen(
+            documentType: RevisionDocumentType.challan,
+            documentId: int.parse(state.pathParameters['challanId']!),
+            revisionNumber: int.parse(state.pathParameters['revisionNumber']!),
+          ),
+        ),
+        GoRoute(
+          path: '/history/bills/:billId/revisions/:revisionNumber',
+          builder: (context, state) => RevisionSnapshotScreen(
+            documentType: RevisionDocumentType.bill,
+            documentId: int.parse(state.pathParameters['billId']!),
+            revisionNumber: int.parse(state.pathParameters['revisionNumber']!),
+          ),
         ),
         GoRoute(
           path: '/settings',

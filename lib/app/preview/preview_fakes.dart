@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import '../../core/models/active_status_filter.dart';
@@ -754,14 +755,46 @@ class PreviewChallanRepository implements ChallanRepository {
   Future<List<ChallanRevision>> listRevisions(int challanId) async {
     final item = await getById(challanId);
     if (item == null) return [];
-    return [
+    final revisions = <ChallanRevision>[
       ChallanRevision(
         revisionNumber: item.currentRevision,
-        eventType: 'preview_current',
+        eventType: item.status == ChallanStatus.cancelled
+            ? 'cancelled'
+            : 'updated',
         snapshotJson: item.encodedSnapshot(),
         createdAt: item.updatedAt,
       ),
     ];
+    if (item.currentRevision > 1) {
+      final historical = Map<String, dynamic>.from(
+        jsonDecode(item.encodedSnapshot()) as Map,
+      );
+      final party = Map<String, dynamic>.from(historical['party'] as Map);
+      final quality = Map<String, dynamic>.from(historical['quality'] as Map);
+      party['partyName'] = 'Historical Challan Party';
+      quality['qualityName'] = 'Historical Cotton Quality';
+      historical
+        ..['currentRevision'] = item.currentRevision - 1
+        ..['status'] = item.status == ChallanStatus.cancelled
+            ? ChallanStatus.billed.storageValue
+            : item.status.storageValue
+        ..['party'] = party
+        ..['brokerName'] = 'Historical Broker'
+        ..['quality'] = quality
+        ..['takaEntries'] = (historical['takaEntries'] as List).take(3).toList()
+        ..['remarks'] = 'Historical Challan Remark'
+        ..['declaration'] = 'HISTORICAL CHALLAN DECLARATION'
+        ..['cancellationReason'] = null;
+      revisions.add(
+        ChallanRevision(
+          revisionNumber: item.currentRevision - 1,
+          eventType: 'created',
+          snapshotJson: jsonEncode(historical),
+          createdAt: item.createdAt,
+        ),
+      );
+    }
+    return revisions;
   }
 
   @override
@@ -911,14 +944,52 @@ class PreviewBillRepository implements BillRepository {
   Future<List<BillRevision>> listRevisions(int billId) async {
     final item = await getById(billId);
     if (item == null) return [];
-    return [
+    final revisions = <BillRevision>[
       BillRevision(
         revisionNumber: item.currentRevision,
-        eventType: 'preview_current',
+        eventType: item.status == BillStatus.cancelled
+            ? 'cancelled'
+            : item.status == BillStatus.draft
+            ? 'draft_created'
+            : 'updated',
         snapshotJson: item.encodedSnapshot(),
         createdAt: item.updatedAt,
       ),
     ];
+    if (item.currentRevision > 1) {
+      final historical = Map<String, dynamic>.from(
+        jsonDecode(item.encodedSnapshot()) as Map,
+      );
+      final party = Map<String, dynamic>.from(historical['party'] as Map);
+      final quality = Map<String, dynamic>.from(historical['quality'] as Map);
+      party['partyName'] = 'Historical Bill Party';
+      quality['qualityName'] = 'Historical Bill Quality';
+      historical
+        ..['currentRevision'] = item.currentRevision - 1
+        ..['status'] = BillStatus.finalised.storageValue
+        ..['party'] = party
+        ..['brokerName'] = 'Historical Bill Broker'
+        ..['quality'] = quality
+        ..['ratePaisePerMetre'] = 12000
+        ..['remark'] = 'Historical Bill Remark'
+        ..['taxableAmountPaise'] = 100000
+        ..['cgstPaise'] = 2500
+        ..['sgstPaise'] = 2500
+        ..['preRoundTotalPaise'] = 105000
+        ..['roundOffPaise'] = 0
+        ..['finalAmountPaise'] = 105000
+        ..['amountInWords'] = 'Rupees One Thousand Fifty Only'
+        ..['cancellationReason'] = null;
+      revisions.add(
+        BillRevision(
+          revisionNumber: item.currentRevision - 1,
+          eventType: 'finalised',
+          snapshotJson: jsonEncode(historical),
+          createdAt: item.createdAt,
+        ),
+      );
+    }
+    return revisions;
   }
 
   @override
