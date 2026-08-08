@@ -70,7 +70,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(router.routeInformationProvider.value.uri.path, '/profile');
-    expect(find.text('Change login password'), findsOneWidget);
+    expect(find.text('Change Password'), findsOneWidget);
   });
 
   testWidgets(
@@ -100,7 +100,7 @@ void main() {
         ),
       );
       expect(username.readOnly, isTrue);
-      expect(find.text('Change login password'), findsOneWidget);
+      expect(find.text('Change Password'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('edit-user-profile')));
       await tester.pump();
@@ -184,6 +184,8 @@ void main() {
     expect(find.text('Change Logo'), findsOneWidget);
     expect(find.text('Preview Logo'), findsOneWidget);
     expect(find.text('Remove Logo'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('edit-business-profile')));
+    await tester.pump();
     expect(find.text('Save Changes'), findsOneWidget);
     expect(find.text('Business Profile version history'), findsOneWidget);
     expect(
@@ -202,6 +204,8 @@ void main() {
     final fixture = await _ProfileFixture.create();
     addTearDown(fixture.dispose);
     await _pumpBusinessProfile(tester, fixture, const Size(1100, 800));
+    await tester.tap(find.byKey(const Key('edit-business-profile')));
+    await tester.pump();
     final legalName = find.byWidgetPredicate(
       (widget) =>
           widget is TextField &&

@@ -78,7 +78,7 @@ void main() {
     expect(find.text('Challan No.'), findsOneWidget);
     expect(find.text('Rate per metre'), findsOneWidget);
     expect(find.text('Done'), findsOneWidget);
-    expect(find.text('Save'), findsOneWidget);
+    expect(find.text('Finalise Bill'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -128,7 +128,7 @@ void main() {
 
     expect(find.text('View Challan'), findsOneWidget);
     expect(find.text('Edit Bill'), findsOneWidget);
-    expect(find.text('Regenerate PDF'), findsOneWidget);
+    expect(find.text('Retry PDF'), findsOneWidget);
     expect(find.text('Bill revision timeline'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

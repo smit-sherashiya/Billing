@@ -66,7 +66,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('Create Challan'), findsNothing);
-    expect(find.text(broker.details.brokerName), findsOneWidget);
+    expect(find.text(broker.details.brokerName), findsNWidgets(2));
   });
 
   testWidgets('unsaved-change guard requires confirmation before leaving', (

@@ -51,7 +51,7 @@ void main() {
     }
     await tester.tap(find.byKey(const Key('account-my-profile')));
     await tester.pumpAndSettle();
-    expect(find.text('Change login password'), findsOneWidget);
+    expect(find.text('Change Password'), findsOneWidget);
     semantics.dispose();
   });
 
@@ -60,8 +60,8 @@ void main() {
   ) async {
     await _pumpPreview(tester);
 
-    expect(find.text('Mehta Textile House'), findsNWidgets(2));
-    expect(find.text('Kavya Creations'), findsOneWidget);
+    expect(find.text('Mehta Textile House'), findsNWidgets(3));
+    expect(find.text('Kavya Creations'), findsNWidgets(2));
     expect(find.text('Cancelled'), findsOneWidget);
 
     await tester.enterText(
@@ -69,7 +69,7 @@ void main() {
       'Kavya',
     );
     await tester.pump();
-    expect(find.text('Kavya Creations'), findsOneWidget);
+    expect(find.text('Kavya Creations'), findsNWidgets(2));
     expect(find.text('Mehta Textile House'), findsNothing);
 
     await tester.tap(find.byTooltip('Clear search'));

@@ -1,8 +1,14 @@
 import 'package:dreamt_billing/app/preview/preview_bootstrap.dart';
+import 'package:dreamt_billing/features/history/presentation/revision_history_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('malformed and non-object revision snapshots fail safely', () {
+    expect(decodeRevisionSnapshot('{broken'), isNull);
+    expect(decodeRevisionSnapshot('[]'), isNull);
+  });
+
   testWidgets(
     'History keeps one logical row and supports search/status filters',
     (tester) async {
@@ -84,7 +90,9 @@ void main() {
     expect(find.text('Historical Bill Remark'), findsOneWidget);
     expect(find.text('Rs. 1000.00'), findsOneWidget);
     expect(find.text('Rs. 25.00'), findsNWidgets(2));
-    expect(find.text('Rs. 1050.00'), findsNWidgets(2));
+    expect(find.text('Rs. 1050.00'), findsOneWidget);
+    expect(find.text('Pre-round Total'), findsNothing);
+    expect(find.text('Round-off'), findsNothing);
     expect(find.text('Restore'), findsNothing);
     expect(find.text('Edit'), findsNothing);
     expect(find.text('Save'), findsNothing);

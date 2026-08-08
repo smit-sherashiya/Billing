@@ -551,7 +551,16 @@ class AppDatabase extends _$AppDatabase {
     for (final revision in revisions) {
       final id = revision.read<int>('id');
       final encoded = revision.read<String>('snapshot_json');
-      final snapshot = (jsonDecode(encoded) as Map).cast<String, Object?>();
+      late final Map<String, Object?> snapshot;
+      try {
+        final decoded = jsonDecode(encoded);
+        if (decoded is! Map) continue;
+        snapshot = Map<String, Object?>.from(decoded);
+      } on FormatException {
+        continue;
+      } on TypeError {
+        continue;
+      }
       if (snapshot.containsKey('declaration')) continue;
       snapshot['declaration'] = defaultChallanDeclaration;
       await customStatement(

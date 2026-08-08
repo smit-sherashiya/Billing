@@ -274,10 +274,23 @@ class _SnapshotContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final data = _SnapshotData(version.revision.snapshotJson);
+    final data = _SnapshotData.tryParse(version.revision.snapshotJson);
     final label = documentType == RevisionDocumentType.challan
         ? 'Challan'
         : 'Bill';
+    if (data == null) {
+      return const SingleChildScrollView(
+        child: SpeedyResponsiveContainer(
+          child: SpeedyErrorState(
+            title: 'Snapshot could not be read',
+            message:
+                'This saved revision contains malformed or unsupported data. '
+                'No data was changed.',
+            actionLabel: null,
+          ),
+        ),
+      );
+    }
     final documentNumber = data.integer('documentNumber')?.toString() ?? '—';
     return Semantics(
       readOnly: true,
@@ -376,7 +389,7 @@ class _SnapshotContent extends StatelessWidget {
     final metres = entries.fold<int>(
       0,
       (total, value) =>
-          total + (_asMap(value)['metresHundredths'] as num? ?? 0).toInt(),
+          total + (_integer(_asMap(value)['metresHundredths']) ?? 0),
     );
     return [
       SpeedySection(
@@ -414,8 +427,6 @@ class _SnapshotContent extends StatelessWidget {
       ('Taxable Amount', _money(data.integer('taxableAmountPaise'))),
       ('CGST 2.5%', _money(data.integer('cgstPaise'))),
       ('SGST 2.5%', _money(data.integer('sgstPaise'))),
-      ('Pre-round Total', _money(data.integer('preRoundTotalPaise'))),
-      ('Round-off', _money(data.integer('roundOffPaise'))),
       ('Final Bill Amount', _money(data.integer('finalAmountPaise'))),
     ];
     return [
@@ -479,7 +490,7 @@ class _RevisionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final snapshot = _SnapshotData(version.snapshotJson);
+    final snapshot = _SnapshotData.tryParse(version.snapshotJson);
     return InkWell(
       onTap: onTap,
       mouseCursor: SystemMouseCursors.click,
@@ -506,7 +517,7 @@ class _RevisionRow extends StatelessWidget {
                   const SizedBox(height: SpeedySpacing.xxs),
                   Text(
                     '${_dateTime(version.createdAt)} · '
-                    '${_statusLabel(snapshot.text('status'))}',
+                    '${_statusLabel(snapshot?.text('status'))}',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
@@ -602,7 +613,7 @@ class _TakaSnapshotRow extends StatelessWidget {
             child: Text(
               header
                   ? 'Metres'
-                  : _hundredths((data['metresHundredths'] as num?)?.toInt()),
+                  : _hundredths(_integer(data['metresHundredths'])),
               textAlign: TextAlign.right,
               style: style,
             ),
@@ -664,20 +675,44 @@ class _TransactionVersions {
 }
 
 class _SnapshotData {
-  _SnapshotData(String source)
-    : values = Map<String, dynamic>.from(jsonDecode(source) as Map);
+  _SnapshotData._(this.values);
+
+  static _SnapshotData? tryParse(String source) {
+    final values = decodeRevisionSnapshot(source);
+    return values == null ? null : _SnapshotData._(values);
+  }
 
   final Map<String, dynamic> values;
 
   Object? value(String key) => values[key];
   String? text(String key) => values[key]?.toString();
-  int? integer(String key) => (values[key] as num?)?.toInt();
+  int? integer(String key) => _integer(values[key]);
   Map<String, dynamic> map(String key) => _asMap(values[key]);
-  List<dynamic> list(String key) => values[key] as List<dynamic>? ?? const [];
+  List<dynamic> list(String key) => switch (values[key]) {
+    final List<dynamic> value => value,
+    _ => const [],
+  };
+}
+
+Map<String, dynamic>? decodeRevisionSnapshot(String source) {
+  try {
+    final decoded = jsonDecode(source);
+    return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+  } on FormatException {
+    return null;
+  } on TypeError {
+    return null;
+  }
 }
 
 Map<String, dynamic> _asMap(Object? value) =>
     value is Map ? Map<String, dynamic>.from(value) : const <String, dynamic>{};
+
+int? _integer(Object? value) => switch (value) {
+  final num value => value.toInt(),
+  final String value => int.tryParse(value),
+  _ => null,
+};
 
 String _text(Object? value, {String empty = '—'}) {
   final text = value?.toString().trim();

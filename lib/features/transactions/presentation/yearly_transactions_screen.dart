@@ -515,7 +515,7 @@ class _TransactionsToolbar extends StatelessWidget {
         onPressed: onRefresh,
         icon: const Icon(Icons.refresh),
       );
-      if (constraints.maxWidth >= 900) {
+      if (constraints.maxWidth >= 1040) {
         return Row(
           children: [
             Expanded(child: search),

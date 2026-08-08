@@ -100,7 +100,7 @@ void main() {
         router.routeInformationProvider.value.uri.path,
         '/parties/${party.id}/challans/new',
       );
-      expect(find.text('Assigned when saved'), findsOneWidget);
+      expect(find.textContaining('Number assigned on Save'), findsOneWidget);
       expect(find.text(party.details.partyName), findsOneWidget);
       expect(find.text('Direct / No Broker'), findsOneWidget);
       expect(find.text('MOSS MELO JEQARD BORDAR'), findsOneWidget);
