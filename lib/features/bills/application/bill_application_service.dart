@@ -55,6 +55,9 @@ class BillApplicationService {
     return _generateWithoutLosing(bill);
   }
 
+  Future<Bill> cancel(int id, {String? reason}) =>
+      _repository.cancel(id, reason: reason);
+
   Future<BillSaveOutcome> _generateWithoutLosing(Bill bill) async {
     try {
       final generated = await _pdfService.generateAndSave(bill);

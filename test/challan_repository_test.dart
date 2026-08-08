@@ -149,6 +149,19 @@ void main() {
       )..where((line) => line.challanId.equals(original.id))).get(),
       hasLength(6),
     );
+    final revisions = await repository.listRevisions(original.id);
+    expect(revisions.map((revision) => revision.eventType), [
+      'cancelled',
+      'created',
+    ]);
+    expect(revisions.first.snapshotJson, contains('Client request'));
+    expect(revisions.last.snapshotJson, contains('Aarav Textiles'));
+    expect(
+      (await database.select(database.auditEvents).get()).map(
+        (event) => event.eventType,
+      ),
+      contains('challan_cancelled'),
+    );
   });
 
   test(

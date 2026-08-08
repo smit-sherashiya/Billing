@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 
 import '../../../core/database/app_database.dart';
 import '../../../core/validation/text_normalization.dart';
+import '../../bills/domain/bill.dart';
 import '../../managed_assets/data/drift_managed_asset_repository.dart';
 import '../domain/challan.dart';
 import '../domain/challan_repository.dart';
@@ -180,69 +181,130 @@ class DriftChallanRepository implements ChallanRepository {
 
   @override
   Future<Challan> cancel(int id, {String? reason}) async {
-    final existing = await getById(id);
-    if (existing == null) {
-      throw StateError('Challan $id was not found.');
-    }
-    if (existing.status == ChallanStatus.cancelled) {
-      return existing;
-    }
-    if (existing.status == ChallanStatus.billed) {
-      throw StateError('A billed Challan cannot be cancelled.');
-    }
-    final linkedBill = await (_database.select(
-      _database.bills,
-    )..where((bill) => bill.challanId.equals(id))).getSingleOrNull();
-    if (linkedBill != null) {
-      throw StateError(
-        'A Challan with an existing Bill Draft cannot be cancelled. '
-        'Cancel the Bill first.',
-      );
-    }
-    final now = _clock().toUtc();
-    final revision = existing.currentRevision + 1;
-    final cleanReason = _cleanRemarks(reason);
-    await _database.transaction(() async {
-      await (_database.update(
-        _database.challans,
-      )..where((row) => row.id.equals(id))).write(
-        ChallansCompanion(
-          status: Value(ChallanStatus.cancelled.storageValue),
-          currentRevision: Value(revision),
-          cancellationReason: Value(cleanReason),
-          updatedAt: Value(now),
-        ),
-      );
-      await _insertTakaLines(id, revision, existing.takaEntries);
-      final cancelled = Challan(
-        id: existing.id,
-        financialYear: existing.financialYear,
-        documentNumber: existing.documentNumber,
-        challanDate: existing.challanDate,
-        status: ChallanStatus.cancelled,
-        currentRevision: revision,
-        company: existing.company,
-        partyId: existing.partyId,
-        party: existing.party,
-        broker: existing.broker,
-        quality: existing.quality,
-        takaEntries: existing.takaEntries,
-        remarks: existing.remarks,
-        cancellationReason: cleanReason,
-        createdAt: existing.createdAt,
-        updatedAt: now,
-        currentPdfPath: existing.currentPdfPath,
-      );
-      await _insertRevision(cancelled, 'cancelled', now);
-      await _audit(
-        'challan_cancelled',
-        id,
-        now,
-        financialYear: existing.financialYear,
-        documentNumber: existing.documentNumber,
-      );
+    return _database.transaction(() async {
+      final existing = await getById(id);
+      if (existing == null) {
+        throw StateError('Challan $id was not found.');
+      }
+      final linkedBill = await (_database.select(
+        _database.bills,
+      )..where((bill) => bill.challanId.equals(id))).getSingleOrNull();
+      final challanIsCancelled = existing.status == ChallanStatus.cancelled;
+      final billIsCancelled =
+          linkedBill == null ||
+          linkedBill.status == BillStatus.cancelled.storageValue;
+      if (challanIsCancelled && billIsCancelled) return existing;
+
+      final now = _clock().toUtc();
+      final cleanReason = _cleanRemarks(reason);
+      if (!billIsCancelled) {
+        await _cancelLinkedBill(linkedBill, cleanReason, now);
+      }
+      if (!challanIsCancelled) {
+        final revision = existing.currentRevision + 1;
+        await (_database.update(
+          _database.challans,
+        )..where((row) => row.id.equals(id))).write(
+          ChallansCompanion(
+            status: Value(ChallanStatus.cancelled.storageValue),
+            currentRevision: Value(revision),
+            cancellationReason: Value(cleanReason),
+            updatedAt: Value(now),
+          ),
+        );
+        await _insertTakaLines(id, revision, existing.takaEntries);
+        final cancelled = Challan(
+          id: existing.id,
+          financialYear: existing.financialYear,
+          documentNumber: existing.documentNumber,
+          challanDate: existing.challanDate,
+          status: ChallanStatus.cancelled,
+          currentRevision: revision,
+          company: existing.company,
+          partyId: existing.partyId,
+          party: existing.party,
+          broker: existing.broker,
+          quality: existing.quality,
+          takaEntries: existing.takaEntries,
+          remarks: existing.remarks,
+          cancellationReason: cleanReason,
+          createdAt: existing.createdAt,
+          updatedAt: now,
+          currentPdfPath: existing.currentPdfPath,
+        );
+        await _insertRevision(cancelled, 'cancelled', now);
+        await _audit(
+          'challan_cancelled',
+          id,
+          now,
+          financialYear: existing.financialYear,
+          documentNumber: existing.documentNumber,
+        );
+      }
+      return (await getById(id))!;
     });
-    return (await getById(id))!;
+  }
+
+  Future<void> _cancelLinkedBill(
+    BillRow bill,
+    String? reason,
+    DateTime now,
+  ) async {
+    final revision = bill.currentRevision + 1;
+    final previousRevision =
+        await (_database.select(_database.billRevisions)..where(
+              (row) =>
+                  row.billId.equals(bill.id) &
+                  row.revisionNumber.equals(bill.currentRevision),
+            ))
+            .getSingleOrNull();
+    if (previousRevision == null) {
+      throw StateError(
+        'Bill ${bill.id} has no snapshot for revision '
+        '${bill.currentRevision}.',
+      );
+    }
+    final snapshot = _decodeMap(previousRevision.snapshotJson)
+      ..['status'] = BillStatus.cancelled.storageValue
+      ..['currentRevision'] = revision
+      ..['cancellationReason'] = reason
+      ..['updatedAt'] = now.toIso8601String();
+
+    final changed =
+        await (_database.update(
+          _database.bills,
+        )..where((row) => row.id.equals(bill.id))).write(
+          BillsCompanion(
+            status: Value(BillStatus.cancelled.storageValue),
+            currentRevision: Value(revision),
+            cancellationReason: Value(reason),
+            updatedAt: Value(now),
+          ),
+        );
+    if (changed != 1) throw StateError('Bill ${bill.id} was not found.');
+    await _database
+        .into(_database.billRevisions)
+        .insert(
+          BillRevisionsCompanion.insert(
+            billId: bill.id,
+            revisionNumber: revision,
+            eventType: 'cancelled',
+            snapshotJson: jsonEncode(snapshot),
+            createdAt: now,
+          ),
+        );
+    await _database
+        .into(_database.auditEvents)
+        .insert(
+          AuditEventsCompanion.insert(
+            eventType: 'bill_cancelled',
+            redactedDetails: Value(
+              'bill_id:${bill.id},challan_id:${bill.challanId},'
+              'fy:${bill.financialYear},number:${bill.documentNumber}',
+            ),
+            occurredAt: now,
+          ),
+        );
   }
 
   @override

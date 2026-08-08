@@ -117,7 +117,9 @@ class _ChallanDetailsScreenState extends ConsumerState<ChallanDetailsScreen> {
     final value = reason.text;
     reason.dispose();
     if (confirmed != true) return;
-    await ref.read(challanRepositoryProvider).cancel(challan.id, reason: value);
+    await ref
+        .read(challanApplicationServiceProvider)
+        .cancel(challan.id, reason: value);
     if (mounted) setState(_reload);
   }
 

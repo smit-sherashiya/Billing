@@ -5,8 +5,7 @@ enum DocumentTransactionStatus {
   billPending('Bill Pending'),
   billDraft('Bill Draft'),
   billed('Billed'),
-  cancelled('Cancelled'),
-  billCancelled('Bill Cancelled');
+  cancelled('Cancelled');
 
   const DocumentTransactionStatus(this.label);
   final String label;
@@ -29,17 +28,15 @@ class DocumentTransaction {
 
   DocumentTransactionStatus get status {
     final linkedBill = bill;
-    if (linkedBill?.status == BillStatus.cancelled) {
-      return DocumentTransactionStatus.billCancelled;
+    if (challan.status == ChallanStatus.cancelled ||
+        linkedBill?.status == BillStatus.cancelled) {
+      return DocumentTransactionStatus.cancelled;
     }
     if (linkedBill?.status == BillStatus.finalised) {
       return DocumentTransactionStatus.billed;
     }
     if (linkedBill?.status == BillStatus.draft) {
       return DocumentTransactionStatus.billDraft;
-    }
-    if (challan.status == ChallanStatus.cancelled) {
-      return DocumentTransactionStatus.cancelled;
     }
     return DocumentTransactionStatus.billPending;
   }

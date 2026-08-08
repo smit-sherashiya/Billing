@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../../core/database/app_database.dart';
+import '../../challans/data/drift_challan_repository.dart';
 import '../../challans/domain/challan.dart';
 import '../domain/bill.dart';
 import '../domain/bill_calculator.dart';
@@ -207,26 +208,13 @@ class DriftBillRepository implements BillRepository {
 
   @override
   Future<Bill> cancel(int id, {String? reason}) async {
-    return _database.transaction(() async {
-      final existing = await getById(id);
-      if (existing == null) throw StateError('Bill $id was not found.');
-      if (existing.status == BillStatus.cancelled) return existing;
-      final now = _clock().toUtc();
-      await (_database.update(
-        _database.bills,
-      )..where((item) => item.id.equals(id))).write(
-        BillsCompanion(
-          status: Value(BillStatus.cancelled.storageValue),
-          currentRevision: Value(existing.currentRevision + 1),
-          cancellationReason: Value(_clean(reason)),
-          updatedAt: Value(now),
-        ),
-      );
-      final cancelled = (await getById(id))!;
-      await _insertRevision(cancelled, 'cancelled', now);
-      await _audit('bill_cancelled', cancelled, now);
-      return cancelled;
-    });
+    final existing = await getById(id);
+    if (existing == null) throw StateError('Bill $id was not found.');
+    await DriftChallanRepository(
+      _database,
+      clock: _clock,
+    ).cancel(existing.challanId, reason: reason);
+    return (await getById(id))!;
   }
 
   @override

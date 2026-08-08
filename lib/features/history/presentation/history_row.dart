@@ -76,10 +76,7 @@ class HistoryRow extends StatelessWidget {
                         data.status.label,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color:
-                              data.status ==
-                                      DocumentTransactionStatus.cancelled ||
-                                  data.status ==
-                                      DocumentTransactionStatus.billCancelled
+                              data.status == DocumentTransactionStatus.cancelled
                               ? Theme.of(context).colorScheme.error
                               : Theme.of(context).colorScheme.primary,
                           fontWeight: FontWeight.w600,

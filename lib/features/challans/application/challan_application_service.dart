@@ -61,6 +61,9 @@ class ChallanApplicationService {
     return _generateWithoutLosing(challan);
   }
 
+  Future<Challan> cancel(int id, {String? reason}) =>
+      _repository.cancel(id, reason: reason);
+
   Future<ChallanSaveOutcome> _generateWithoutLosing(Challan challan) async {
     try {
       final generated = await _pdfService.generateAndSave(challan);

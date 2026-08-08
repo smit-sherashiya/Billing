@@ -154,7 +154,7 @@ void main() {
   });
 
   test(
-    'cancellation preserves Bill, number, calculation and relationship',
+    'linked cancellation preserves values, numbers, revisions and audit',
     () async {
       final challan = await savedChallan();
       final draft = await bills.getOrCreateDraft(challan);
@@ -167,15 +167,87 @@ void main() {
       expect(cancelled.status, BillStatus.cancelled);
       expect(cancelled.documentNumber, challan.documentNumber);
       expect(cancelled.calculation, isNotNull);
+      expect(
+        cancelled.calculation?.finalAmountPaise,
+        finalised.calculation?.finalAmountPaise,
+      );
+      expect(cancelled.rate?.paisePerMetre, finalised.rate?.paisePerMetre);
+      expect(cancelled.remark, finalised.remark);
+      expect(cancelled.currentRevision, finalised.currentRevision + 1);
       expect(cancelled.cancellationReason, 'Client request');
       expect(await database.select(database.bills).get(), hasLength(1));
+      final cancelledChallan = (await challans.getById(challan.id))!;
+      expect(cancelledChallan.status, ChallanStatus.cancelled);
+      expect(cancelledChallan.documentNumber, challan.documentNumber);
+      expect(cancelledChallan.party.partyName, challan.party.partyName);
+      expect(cancelledChallan.takaEntries, hasLength(challan.totalTaka));
+      expect(cancelledChallan.remarks, challan.remarks);
       expect(
-        (await challans.getById(challan.id))!.status,
-        ChallanStatus.billed,
+        cancelledChallan.takaEntries.map((entry) => entry.takaNumber),
+        challan.takaEntries.map((entry) => entry.takaNumber),
+      );
+      expect(cancelledChallan.currentRevision, challan.currentRevision + 1);
+      expect(cancelledChallan.cancellationReason, 'Client request');
+      expect(await bills.listRevisions(cancelled.id), hasLength(3));
+      expect(await challans.listRevisions(challan.id), hasLength(2));
+      expect(
+        (await bills.listRevisions(
+          cancelled.id,
+        )).map((revision) => revision.eventType),
+        ['cancelled', 'finalised', 'draft_created'],
       );
       expect(
-        (await bills.getOrCreateDraft(challan)).status,
-        BillStatus.cancelled,
+        (await challans.listRevisions(
+          challan.id,
+        )).map((revision) => revision.eventType),
+        ['cancelled', 'created'],
+      );
+      final auditEvents = (await database.select(database.auditEvents).get())
+          .map((event) => event.eventType);
+      expect(auditEvents, containsAll(['bill_cancelled', 'challan_cancelled']));
+      expect(
+        () => bills.getOrCreateDraft(cancelledChallan),
+        throwsA(isA<StateError>()),
+      );
+      expect(await database.select(database.bills).get(), hasLength(1));
+      final next = await savedChallan(token: 'after-linked-cancel');
+      expect(next.documentNumber, challan.documentNumber + 1);
+    },
+  );
+
+  test(
+    'cancelling a Challan with a linked finalised Bill cancels both',
+    () async {
+      final challan = await savedChallan();
+      final draft = await bills.getOrCreateDraft(challan);
+      await bills.finalise(draft.id, billDraft());
+
+      final cancelledChallan = await challans.cancel(
+        challan.id,
+        reason: 'Transaction cancelled',
+      );
+      final cancelledBill = (await bills.getById(draft.id))!;
+
+      expect(cancelledChallan.status, ChallanStatus.cancelled);
+      expect(cancelledBill.status, BillStatus.cancelled);
+      expect(cancelledChallan.documentNumber, challan.documentNumber);
+      expect(cancelledBill.documentNumber, draft.documentNumber);
+    },
+  );
+
+  test(
+    'regression: cancelling a Bill cannot leave its Challan billed',
+    () async {
+      final challan = await savedChallan();
+      final bill = await bills.getOrCreateDraft(challan);
+      await bills.finalise(bill.id, billDraft());
+
+      await bills.cancel(bill.id);
+
+      expect((await bills.getById(bill.id))!.status, BillStatus.cancelled);
+      expect(
+        (await challans.getById(challan.id))!.status,
+        ChallanStatus.cancelled,
       );
     },
   );
@@ -245,7 +317,7 @@ void main() {
       await bills.cancel(bill.id);
       expect(
         (await projection.listHistory(
-          status: DocumentTransactionStatus.billCancelled,
+          status: DocumentTransactionStatus.cancelled,
         )).single.sourceId,
         challan.id,
       );

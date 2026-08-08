@@ -92,7 +92,7 @@ class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
     );
     if (confirmed == true) {
       await ref
-          .read(billRepositoryProvider)
+          .read(billApplicationServiceProvider)
           .cancel(bill.id, reason: reason.text);
       if (mounted) setState(_reload);
     }

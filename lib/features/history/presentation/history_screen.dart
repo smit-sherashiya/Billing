@@ -199,10 +199,12 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     if (confirmed != true) return;
     if (bill == null) {
       await ref
-          .read(challanRepositoryProvider)
+          .read(challanApplicationServiceProvider)
           .cancel(transaction.challan.id, reason: reason);
     } else {
-      await ref.read(billRepositoryProvider).cancel(bill.id, reason: reason);
+      await ref
+          .read(billApplicationServiceProvider)
+          .cancel(bill.id, reason: reason);
     }
     if (mounted) setState(_reload);
   }

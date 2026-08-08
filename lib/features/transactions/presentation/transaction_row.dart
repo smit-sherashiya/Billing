@@ -79,11 +79,7 @@ class TransactionRow extends StatelessWidget {
                               ?.copyWith(
                                 color:
                                     data.status ==
-                                            DocumentTransactionStatus
-                                                .cancelled ||
-                                        data.status ==
-                                            DocumentTransactionStatus
-                                                .billCancelled
+                                        DocumentTransactionStatus.cancelled
                                     ? Theme.of(context).colorScheme.error
                                     : Theme.of(context).colorScheme.primary,
                                 fontWeight: FontWeight.w600,
