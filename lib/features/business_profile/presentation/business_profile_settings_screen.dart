@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
 import '../../../core/services/managed_file_storage_service.dart';
+import '../../../shared/presentation/design_system/design_system.dart';
 import '../../../shared/presentation/desktop_shell.dart';
 import '../../../shared/presentation/unsaved_changes_guard.dart';
 import '../../managed_assets/domain/managed_asset.dart';
@@ -14,7 +15,12 @@ import '../domain/profile_validation.dart';
 import 'profile_form.dart';
 
 class BusinessProfileSettingsScreen extends ConsumerStatefulWidget {
-  const BusinessProfileSettingsScreen({super.key});
+  const BusinessProfileSettingsScreen({
+    super.key,
+    this.initiallyEditing = false,
+  });
+
+  final bool initiallyEditing;
 
   @override
   ConsumerState<BusinessProfileSettingsScreen> createState() =>
@@ -30,6 +36,7 @@ class _BusinessProfileSettingsScreenState
   String? _pendingLogoAssetId;
   List<BusinessProfileVersion> _history = const [];
   bool _loaded = false;
+  late bool _editing = widget.initiallyEditing;
 
   @override
   void didChangeDependencies() {
@@ -185,6 +192,7 @@ class _BusinessProfileSettingsScreenState
       _pendingLogoAssetId = null;
       _controller!.load(ref.read(appCoordinatorProvider).activeProfile!.data);
       await _reloadSupportingData();
+      _editing = false;
     }
     setState(() {
       _errors = const {};
@@ -222,122 +230,156 @@ class _BusinessProfileSettingsScreenState
       title: 'Settings - Business Profile',
       onBeforeNavigate: _confirmNavigation,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(28),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1050),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Business Profile',
-                            style: Theme.of(context).textTheme.headlineLarge,
-                          ),
-                          const SizedBox(height: 6),
-                          const Text(
-                            'Company logos are stored in the local database so '
-                            'they remain available after data-only restore.',
-                          ),
-                        ],
-                      ),
+        child: SpeedyResponsiveContainer(
+          maxWidth: SpeedyLayout.contentWidth,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SpeedyPageHeader(
+                title: 'Business Profile',
+                subtitle:
+                    'Details and branding used for future documents. Existing document snapshots are unchanged.',
+                actions: [
+                  if (_editing)
+                    SpeedyButton.secondary(
+                      key: const Key('business-profile-done'),
+                      label: 'Done',
+                      icon: Icons.check_outlined,
+                      onPressed: () => setState(() => _editing = false),
+                    )
+                  else
+                    SpeedyButton.secondary(
+                      key: const Key('edit-business-profile'),
+                      label: 'Edit Profile',
+                      icon: Icons.edit_outlined,
+                      onPressed: () => setState(() => _editing = true),
                     ),
-                    if (coordinator.activeProfile != null)
-                      Chip(
-                        avatar: const Icon(Icons.history, size: 18),
-                        label: Text(
-                          'Active version '
-                          '${coordinator.activeProfile!.versionNumber}',
-                        ),
-                      ),
-                  ],
+                  if (_editing || _isDirty)
+                    SpeedyButton.primary(
+                      key: const Key('save-business-profile'),
+                      label: 'Save Changes',
+                      icon: Icons.save_outlined,
+                      onPressed: coordinator.busy ? null : _save,
+                    ),
+                ],
+              ),
+              const SizedBox(height: SpeedySpacing.sm),
+              Wrap(
+                spacing: SpeedySpacing.xs,
+                runSpacing: SpeedySpacing.xs,
+                children: [
+                  if (coordinator.activeProfile != null)
+                    SpeedyStatusChip(
+                      label:
+                          'Current version ${coordinator.activeProfile!.versionNumber}',
+                      kind: SpeedyStatusKind.info,
+                    ),
+                  SpeedyStatusChip(
+                    label: _editing ? 'Editing' : 'View mode',
+                    kind: _editing
+                        ? SpeedyStatusKind.warning
+                        : SpeedyStatusKind.neutral,
+                  ),
+                ],
+              ),
+              const SizedBox(height: SpeedySpacing.lg),
+              for (final section in ProfileSection.values) ...[
+                SpeedySection(
+                  title: _sectionTitle(section),
+                  child: BusinessProfileSectionForm(
+                    controller: _controller!,
+                    section: section,
+                    errors: _errors,
+                    editable: _editing,
+                    onChanged: () => setState(() {}),
+                    onPickLogo: () => _pickImage(ManagedImageKind.logo),
+                    onPickSignature: () =>
+                        _pickImage(ManagedImageKind.signature),
+                    logoPreviewBytes: _logoBytes,
+                    onRemoveLogo: _removeLogo,
+                  ),
                 ),
-                const SizedBox(height: 22),
-                for (final section in ProfileSection.values) ...[
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            _sectionTitle(section),
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                          const SizedBox(height: 18),
-                          BusinessProfileSectionForm(
-                            controller: _controller!,
-                            section: section,
-                            errors: _errors,
-                            onPickLogo: () => _pickImage(ManagedImageKind.logo),
-                            onPickSignature: () =>
-                                _pickImage(ManagedImageKind.signature),
-                            logoPreviewBytes: _logoBytes,
-                            onRemoveLogo: _removeLogo,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-                if (_notice != null) ...[
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    color: Theme.of(context).colorScheme.secondaryContainer,
-                    child: Text(_notice!),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-                if (_history.isNotEmpty) ...[
-                  Card(
-                    child: ExpansionTile(
-                      leading: const Icon(Icons.history),
-                      title: const Text('Business Profile version history'),
-                      subtitle: const Text(
-                        'Restore Previous Version creates a new current version.',
-                      ),
+                const SizedBox(height: SpeedySpacing.md),
+              ],
+              SpeedySection(
+                title: 'Document Header Preview',
+                subtitle:
+                    'Screen-only preview of the logo and no-logo layouts used by future documents.',
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final width = constraints.maxWidth >= 860
+                        ? (constraints.maxWidth - SpeedySpacing.md) / 2
+                        : constraints.maxWidth;
+                    return Wrap(
+                      spacing: SpeedySpacing.md,
+                      runSpacing: SpeedySpacing.md,
                       children: [
-                        for (final version in _history)
-                          ListTile(
-                            title: Text('Version ${version.versionNumber}'),
-                            subtitle: Text(version.data.displayName),
-                            trailing: version.isActive
-                                ? const Chip(label: Text('Current'))
-                                : TextButton(
-                                    onPressed: coordinator.busy
-                                        ? null
-                                        : () => _restore(version),
-                                    child: const Text(
-                                      'Restore Previous Version',
-                                    ),
-                                  ),
+                        SizedBox(
+                          width: width,
+                          child: BusinessDocumentHeaderPreview(
+                            key: const Key('business-header-current-preview'),
+                            data: _controller!.data,
+                            showLogo: true,
+                            logoBytes: _logoBytes,
+                            label: _logoBytes == null
+                                ? 'Logo layout (upload a logo to preview it)'
+                                : 'Current logo layout',
                           ),
+                        ),
+                        SizedBox(
+                          width: width,
+                          child: BusinessDocumentHeaderPreview(
+                            key: const Key('business-header-no-logo-preview'),
+                            data: _controller!.data,
+                            showLogo: false,
+                            label: 'No-logo centered layout',
+                          ),
+                        ),
                       ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: FilledButton.icon(
-                    onPressed: coordinator.busy ? null : _save,
-                    icon: coordinator.busy
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.save_outlined),
-                    label: const Text('Save Changes'),
+                    );
+                  },
+                ),
+              ),
+              if (_notice != null) ...[
+                const SizedBox(height: SpeedySpacing.md),
+                SpeedyInlineFeedback(
+                  message: _notice!,
+                  tone: _errors.isEmpty
+                      ? SpeedyFeedbackTone.info
+                      : SpeedyFeedbackTone.error,
+                ),
+              ],
+              if (_history.isNotEmpty) ...[
+                const SizedBox(height: SpeedySpacing.md),
+                SpeedySection(
+                  title: 'Business Profile version history',
+                  subtitle:
+                      'Restoring an earlier version creates a new current version.',
+                  child: Column(
+                    children: [
+                      for (final version in _history)
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text('Version ${version.versionNumber}'),
+                          subtitle: Text(version.data.displayName),
+                          trailing: version.isActive
+                              ? const SpeedyStatusChip(
+                                  label: 'Current',
+                                  kind: SpeedyStatusKind.success,
+                                )
+                              : SpeedyButton.quiet(
+                                  label: 'Restore Previous Version',
+                                  onPressed: coordinator.busy
+                                      ? null
+                                      : () => _restore(version),
+                                ),
+                        ),
+                    ],
                   ),
                 ),
               ],
-            ),
+            ],
           ),
         ),
       ),
@@ -345,11 +387,11 @@ class _BusinessProfileSettingsScreenState
   }
 
   String _sectionTitle(ProfileSection section) => switch (section) {
-    ProfileSection.identity => 'Business identity and address',
+    ProfileSection.identity => 'Business identity',
+    ProfileSection.address => 'Address',
     ProfileSection.contactTax => 'Contact and tax information',
     ProfileSection.banking => 'Bank and signatory details',
-    ProfileSection.documentsTerms =>
-      'Company Logo, signature, terms, and defaults',
+    ProfileSection.documentsTerms => 'Logo and document branding',
   };
 }
 

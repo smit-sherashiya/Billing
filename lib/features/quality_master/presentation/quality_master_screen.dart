@@ -2,11 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../app/providers.dart';
 import '../../../core/models/active_status_filter.dart';
+import '../../../shared/presentation/design_system/design_system.dart';
 import '../../../shared/presentation/desktop_shell.dart';
-import '../../../shared/presentation/intentional_empty_state.dart';
 import '../domain/quality.dart';
 import '../domain/quality_validation_service.dart';
 
@@ -23,7 +24,9 @@ Future<bool> showQualityEditorDialog(
 }
 
 class QualityMasterScreen extends ConsumerStatefulWidget {
-  const QualityMasterScreen({super.key});
+  const QualityMasterScreen({super.key, this.initialQuery});
+
+  final String? initialQuery;
 
   @override
   ConsumerState<QualityMasterScreen> createState() =>
@@ -31,7 +34,7 @@ class QualityMasterScreen extends ConsumerStatefulWidget {
 }
 
 class _QualityMasterScreenState extends ConsumerState<QualityMasterScreen> {
-  final _search = TextEditingController();
+  late final TextEditingController _search;
   ActiveStatusFilter _status = ActiveStatusFilter.active;
   late Future<List<Quality>> _qualities;
   Timer? _debounce;
@@ -39,6 +42,7 @@ class _QualityMasterScreenState extends ConsumerState<QualityMasterScreen> {
   @override
   void initState() {
     super.initState();
+    _search = TextEditingController(text: widget.initialQuery ?? '');
     _reload();
   }
 
@@ -104,165 +108,179 @@ class _QualityMasterScreenState extends ConsumerState<QualityMasterScreen> {
     return DesktopShell(
       selectedIndex: null,
       title: 'Quality Master',
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(28, 24, 28, 16),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final narrow = constraints.maxWidth < 720;
-                final search = TextField(
-                  controller: _search,
-                  onChanged: (_) => _scheduleReload(),
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search),
-                    hintText: 'Search quality, HSN/SAC or unit',
-                  ),
-                );
-                final filter = DropdownButtonFormField<ActiveStatusFilter>(
-                  initialValue: _status,
-                  decoration: const InputDecoration(labelText: 'Status'),
-                  items: ActiveStatusFilter.values
-                      .map(
-                        (value) => DropdownMenuItem(
-                          value: value,
-                          child: Text(switch (value) {
-                            ActiveStatusFilter.active => 'Active',
-                            ActiveStatusFilter.inactive => 'Inactive',
-                            ActiveStatusFilter.all => 'All',
-                          }),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (value) {
-                    if (value == null) return;
-                    setState(() {
-                      _status = value;
-                      _reload();
-                    });
-                  },
-                );
-                if (narrow) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _title(context),
-                      const SizedBox(height: 16),
-                      search,
-                      const SizedBox(height: 12),
-                      filter,
-                    ],
-                  );
-                }
-                return Row(
-                  children: [
-                    Expanded(child: _title(context)),
-                    SizedBox(width: 310, child: search),
-                    const SizedBox(width: 12),
-                    SizedBox(width: 150, child: filter),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final gutter = SpeedyLayout.pageGutterFor(constraints.maxWidth);
+          return Padding(
+            padding: EdgeInsets.all(gutter),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SpeedyPageHeader(
+                  title: 'Quality Master',
+                  subtitle:
+                      'Maintain the Quality values available during Challan entry.',
+                  actions: [
+                    SpeedyButton.primary(
+                      key: const Key('add-quality-action'),
+                      label: 'Add Quality',
+                      icon: Icons.add,
+                      onPressed: _edit,
+                    ),
                   ],
-                );
-              },
-            ),
-          ),
-          const Divider(height: 1),
-          Expanded(
-            child: FutureBuilder<List<Quality>>(
-              future: _qualities,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState != ConnectionState.done) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                if (snapshot.hasError) {
-                  return IntentionalEmptyState(
-                    icon: Icons.error_outline,
-                    title: 'Qualities could not be loaded',
-                    message: '${snapshot.error}',
-                  );
-                }
-                final qualities = snapshot.data ?? const [];
-                if (qualities.isEmpty) {
-                  return const IntentionalEmptyState(
-                    icon: Icons.category_outlined,
-                    title: 'No matching qualities',
-                    message:
-                        'Add a quality or adjust the search and status filter.',
-                  );
-                }
-                return ListView.builder(
-                  itemCount: qualities.length,
-                  itemExtent: 76,
-                  itemBuilder: (context, index) {
-                    final quality = qualities[index];
-                    return ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 28,
-                        vertical: 6,
-                      ),
-                      title: Text(
-                        quality.details.qualityName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text(
-                        'HSN/SAC ${quality.details.hsnSac}  |  '
-                        '${quality.details.unit}  |  GST '
-                        '${quality.details.formattedGstPercentage}',
-                      ),
-                      leading: Icon(
-                        quality.isActive
-                            ? Icons.check_circle_outline
-                            : Icons.pause_circle_outline,
-                      ),
-                      trailing: Wrap(
-                        spacing: 4,
-                        children: [
-                          IconButton(
-                            tooltip: 'Edit quality',
-                            onPressed: () => _edit(quality),
-                            icon: const Icon(Icons.edit_outlined),
+                ),
+                const SizedBox(height: SpeedySpacing.md),
+                SurfacePanel(
+                  padding: const EdgeInsets.all(SpeedySpacing.sm),
+                  child: LayoutBuilder(
+                    builder: (context, toolbarConstraints) => Wrap(
+                      spacing: SpeedySpacing.xs,
+                      runSpacing: SpeedySpacing.xs,
+                      children: [
+                        SizedBox(
+                          key: const Key('quality-search'),
+                          width: toolbarConstraints.maxWidth < 720
+                              ? toolbarConstraints.maxWidth
+                              : 340,
+                          child: SpeedySearchField(
+                            controller: _search,
+                            hintText: 'Search Quality, HSN/SAC, or unit',
+                            semanticLabel: 'Search qualities',
+                            onChanged: (_) => _scheduleReload(),
                           ),
-                          IconButton(
-                            tooltip: quality.isActive
-                                ? 'Deactivate quality'
-                                : 'Activate quality',
-                            onPressed: () => _toggle(quality),
-                            icon: Icon(
-                              quality.isActive
-                                  ? Icons.pause_circle_outline
-                                  : Icons.play_circle_outline,
+                        ),
+                        SizedBox(
+                          width: 176,
+                          child: DropdownButtonFormField<ActiveStatusFilter>(
+                            key: ValueKey('quality-status-${_status.name}'),
+                            initialValue: _status,
+                            decoration: const InputDecoration(
+                              labelText: 'Status',
                             ),
+                            items: ActiveStatusFilter.values
+                                .map(
+                                  (value) => DropdownMenuItem(
+                                    value: value,
+                                    child: Text(switch (value) {
+                                      ActiveStatusFilter.active => 'Active',
+                                      ActiveStatusFilter.inactive => 'Inactive',
+                                      ActiveStatusFilter.all => 'All',
+                                    }),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (value) {
+                              if (value == null) return;
+                              setState(() {
+                                _status = value;
+                                _reload();
+                              });
+                            },
                           ),
-                        ],
-                      ),
-                    );
-                  },
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: SpeedySpacing.md),
+                Expanded(child: _content()),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _content() => FutureBuilder<List<Quality>>(
+    future: _qualities,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const SpeedyLoadingState(message: 'Loading qualitiesâ€¦');
+      }
+      if (snapshot.hasError) {
+        return SpeedyErrorState(
+          title: 'Qualities could not be loaded',
+          message: '${snapshot.error}',
+          onAction: () => setState(_reload),
+        );
+      }
+      final qualities = snapshot.data ?? const [];
+      if (qualities.isEmpty) {
+        final filtered = _search.text.trim().isNotEmpty;
+        return SpeedyEmptyState(
+          key: const Key('quality-empty-state'),
+          icon: filtered ? Icons.search_off_outlined : Icons.category_outlined,
+          title: filtered
+              ? 'No matching qualities'
+              : 'No ${_statusLabel(_status)} qualities',
+          message: filtered
+              ? 'Try a different Quality name, HSN/SAC, or unit.'
+              : 'Add a Quality to make it available during Challan entry.',
+          actionLabel: filtered ? 'Clear search' : 'Add Quality',
+          onAction: filtered
+              ? () {
+                  _search.clear();
+                  setState(_reload);
+                }
+              : _edit,
+        );
+      }
+      return Column(
+        children: [
+          const _QualityListHeader(),
+          Expanded(
+            child: ListView.builder(
+              key: const Key('quality-list'),
+              itemCount: qualities.length,
+              itemBuilder: (context, index) {
+                final quality = qualities[index];
+                return SpeedyMasterRecordRow(
+                  key: ValueKey('quality-row-${quality.id}'),
+                  moreMenuKey: ValueKey('quality-more-${quality.id}'),
+                  title: quality.details.qualityName,
+                  metadata: [
+                    'HSN/SAC ${quality.details.hsnSac}',
+                    quality.details.unit,
+                    'GST ${quality.details.formattedGstPercentage}',
+                  ],
+                  isActive: quality.isActive,
+                  onView: () => context.go('/settings/qualities/${quality.id}'),
+                  onEdit: () => _edit(quality),
+                  onToggleActive: () => _toggle(quality),
                 );
               },
             ),
           ),
         ],
-      ),
-    );
-  }
+      );
+    },
+  );
 
-  Widget _title(BuildContext context) {
-    return Row(
+  String _statusLabel(ActiveStatusFilter status) => switch (status) {
+    ActiveStatusFilter.active => 'active',
+    ActiveStatusFilter.inactive => 'inactive',
+    ActiveStatusFilter.all => 'saved',
+  };
+}
+
+class _QualityListHeader extends StatelessWidget {
+  const _QualityListHeader();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: 36,
+    padding: const EdgeInsets.symmetric(horizontal: SpeedySpacing.md),
+    color: Theme.of(context).colorScheme.surfaceContainerLow,
+    child: Row(
       children: [
         Expanded(
-          child: Text(
-            'Quality Master',
-            style: Theme.of(context).textTheme.headlineLarge,
-          ),
+          child: Text('QUALITY', style: Theme.of(context).textTheme.labelSmall),
         ),
-        FilledButton.icon(
-          onPressed: _edit,
-          icon: const Icon(Icons.add),
-          label: const Text('Add Quality'),
-        ),
+        Text('STATUS / ACTIONS', style: Theme.of(context).textTheme.labelSmall),
       ],
-    );
-  }
+    ),
+  );
 }
 
 class _QualityEditorDialog extends ConsumerStatefulWidget {
@@ -390,6 +408,7 @@ class _QualityEditorDialogState extends ConsumerState<_QualityEditorDialog> {
             mainAxisSize: MainAxisSize.min,
             children: [
               TextFormField(
+                key: const Key('quality-name-field'),
                 controller: _name,
                 autofocus: true,
                 textInputAction: TextInputAction.next,
@@ -398,11 +417,12 @@ class _QualityEditorDialogState extends ConsumerState<_QualityEditorDialog> {
                   errorText: _errors['qualityName'],
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: SpeedySpacing.sm),
               Row(
                 children: [
                   Expanded(
                     child: TextFormField(
+                      key: const Key('quality-hsn-field'),
                       controller: _hsn,
                       textInputAction: TextInputAction.next,
                       decoration: InputDecoration(
@@ -411,9 +431,10 @@ class _QualityEditorDialogState extends ConsumerState<_QualityEditorDialog> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: SpeedySpacing.sm),
                   Expanded(
                     child: TextFormField(
+                      key: const Key('quality-unit-field'),
                       controller: _unit,
                       textInputAction: TextInputAction.next,
                       decoration: InputDecoration(
@@ -422,14 +443,23 @@ class _QualityEditorDialogState extends ConsumerState<_QualityEditorDialog> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: SpeedySpacing.sm),
                   Expanded(
                     child: TextFormField(
+                      key: const Key('quality-gst-field'),
                       controller: _gst,
-                      textInputAction: TextInputAction.done,
-                      onFieldSubmitted: (_) => _save(),
+                      readOnly: true,
+                      canRequestFocus: false,
+                      showCursor: false,
                       decoration: InputDecoration(
-                        labelText: 'GST %',
+                        labelText: 'GST rate',
+                        helperText: 'GST is fixed at 5% in SpeedyBill v1.0.',
+                        helperMaxLines: 2,
+                        filled: true,
+                        fillColor: Theme.of(
+                          context,
+                        ).colorScheme.surfaceContainerLow,
+                        suffixIcon: const Icon(Icons.lock_outline, size: 18),
                         errorText: _errors['gstRate'],
                       ),
                     ),

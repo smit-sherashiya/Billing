@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/providers.dart';
+import '../../../shared/presentation/design_system/design_system.dart';
 import '../../../shared/presentation/desktop_shell.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -60,75 +61,79 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       selectedIndex: null,
       title: 'Settings',
       child: ListView(
-        padding: const EdgeInsets.all(28),
         children: [
-          Text('Settings', style: Theme.of(context).textTheme.headlineLarge),
-          const SizedBox(height: 20),
-          _SettingsTile(
-            icon: Icons.business_outlined,
-            title: 'Business Profile',
-            subtitle:
-                'Business identity, addresses, bank details, logo and terms',
-            onTap: () => context.go('/settings/business-profile'),
-          ),
-          const Divider(),
-          _SettingsTile(
-            icon: Icons.category_outlined,
-            title: 'Quality Master',
-            subtitle: 'Quality names, HSN/SAC, units and GST percentages',
-            onTap: () => context.go('/settings/qualities'),
-          ),
-          const Divider(),
-          FutureBuilder<String>(
-            future: _pdfRoot,
-            builder: (context, snapshot) {
-              final path = snapshot.data;
-              return ListTile(
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 8,
+          SpeedyResponsiveContainer(
+            maxWidth: SpeedyLayout.formContentWidth,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SpeedyPageHeader(
+                  title: 'Settings',
+                  subtitle:
+                      'Manage business setup, document storage, master data, and application information.',
                 ),
-                leading: const Icon(Icons.picture_as_pdf_outlined),
-                title: const Text('PDF Folder'),
-                subtitle: Text(
-                  path == null
-                      ? 'Loading configured local folder…'
-                      : _pdfRootLabel(path),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                const SizedBox(height: SpeedySpacing.lg),
+                SurfacePanel(
+                  padding: EdgeInsets.zero,
+                  child: Column(
+                    children: [
+                      _SettingsTile(
+                        icon: Icons.business_outlined,
+                        title: 'Business Profile',
+                        subtitle:
+                            'Business identity, address, tax, bank, and document branding',
+                        onTap: () => context.go('/settings/business-profile'),
+                      ),
+                      const Divider(height: 1),
+                      _SettingsTile(
+                        icon: Icons.category_outlined,
+                        title: 'Quality Master',
+                        subtitle:
+                            'Quality names, HSN/SAC, unit, GST, and active status',
+                        onTap: () => context.go('/settings/qualities'),
+                      ),
+                      const Divider(height: 1),
+                      FutureBuilder<String>(
+                        future: _pdfRoot,
+                        builder: (context, snapshot) {
+                          final path = snapshot.data;
+                          return _SettingsTile(
+                            icon: Icons.picture_as_pdf_outlined,
+                            title: 'PDF Folder',
+                            subtitle: path == null
+                                ? 'Loading configured local folder...'
+                                : _pdfRootLabel(path),
+                            trailing: SpeedyButton.secondary(
+                              label: _changingFolder
+                                  ? 'Changing...'
+                                  : 'Change Folder',
+                              icon: Icons.folder_open_outlined,
+                              onPressed: path == null || _changingFolder
+                                  ? null
+                                  : () => _changePdfFolder(path),
+                            ),
+                          );
+                        },
+                      ),
+                      const Divider(height: 1),
+                      _SettingsTile(
+                        icon: Icons.restore_outlined,
+                        title: 'Restore Data',
+                        subtitle:
+                            'Restore a validated private local data backup',
+                        onTap: () => context.go('/settings/restore'),
+                      ),
+                      const Divider(height: 1),
+                      const _SettingsTile(
+                        icon: Icons.info_outline,
+                        title: 'About SpeedyBill',
+                        subtitle:
+                            'Application information, support context, and privacy summary',
+                      ),
+                    ],
+                  ),
                 ),
-                trailing: OutlinedButton.icon(
-                  onPressed: path == null || _changingFolder
-                      ? null
-                      : () => _changePdfFolder(path),
-                  icon: _changingFolder
-                      ? const SizedBox.square(
-                          dimension: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.folder_open_outlined),
-                  label: const Text('Change Folder'),
-                ),
-              );
-            },
-          ),
-          const Divider(),
-          _SettingsTile(
-            icon: Icons.restore_outlined,
-            title: 'Restore Data',
-            subtitle: 'Restore a validated private local data backup',
-            onTap: () => context.go('/settings/restore'),
-          ),
-          const Divider(),
-          const ListTile(
-            contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-            leading: Icon(Icons.info_outline),
-            title: Text('About SpeedyBill'),
-            subtitle: Text(
-              'Licence validation sends the activation code, a hashed device '
-              'identifier and the application version. Business, billing and '
-              'profile data remain stored locally and are not sent to the '
-              'licence service.',
+              ],
             ),
           ),
         ],
@@ -149,23 +154,57 @@ class _SettingsTile extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.subtitle,
-    required this.onTap,
+    this.onTap,
+    this.trailing,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-      leading: Icon(icon),
-      title: Text(title),
-      subtitle: Text(subtitle),
-      trailing: const Icon(Icons.chevron_right),
+    return InkWell(
       onTap: onTap,
+      mouseCursor: onTap == null
+          ? SystemMouseCursors.basic
+          : SystemMouseCursors.click,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: SpeedySpacing.md,
+          vertical: SpeedySpacing.sm,
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: Theme.of(context).colorScheme.primary),
+            const SizedBox(width: SpeedySpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: SpeedySpacing.xxs),
+                  Text(
+                    subtitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: SpeedySpacing.md),
+            trailing ??
+                (onTap == null
+                    ? const SizedBox.shrink()
+                    : const Icon(Icons.chevron_right)),
+          ],
+        ),
+      ),
     );
   }
 }

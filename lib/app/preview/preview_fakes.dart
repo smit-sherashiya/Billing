@@ -254,7 +254,9 @@ class PreviewQualityRepository implements QualityRepository {
         .where(
           (quality) =>
               needle.isEmpty ||
-              quality.details.qualityName.toLowerCase().contains(needle),
+              quality.details.qualityName.toLowerCase().contains(needle) ||
+              quality.details.hsnSac.toLowerCase().contains(needle) ||
+              quality.details.unit.toLowerCase().contains(needle),
         )
         .toList(growable: false);
   }

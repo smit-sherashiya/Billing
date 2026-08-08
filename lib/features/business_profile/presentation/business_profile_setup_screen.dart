@@ -27,6 +27,7 @@ class _BusinessProfileSetupScreenState
 
   static const _titles = [
     'Business identity',
+    'Business address',
     'Contact and tax',
     'Banking',
     'Branding and defaults',
@@ -192,7 +193,7 @@ class _BusinessProfileSetupScreenState
                                 ),
                           ),
                           const SizedBox(height: 24),
-                          if (_step < 4)
+                          if (_step < ProfileSection.values.length)
                             BusinessProfileSectionForm(
                               controller: _controller,
                               section: ProfileSection.values[_step],
@@ -235,7 +236,7 @@ class _BusinessProfileSetupScreenState
                       child: const Text('Previous'),
                     ),
                     const Spacer(),
-                    if (_step < 4)
+                    if (_step < ProfileSection.values.length)
                       FilledButton.icon(
                         onPressed: coordinator.busy ? null : _next,
                         icon: const Icon(Icons.arrow_forward),
@@ -266,15 +267,10 @@ class _BusinessProfileSetupScreenState
 
   Map<String, String> _errorsForStep(int step, Map<String, String> allErrors) {
     final keys = switch (step) {
-      0 => {
-        'legalBusinessName',
-        'displayName',
-        'addressLine1',
-        'city',
-        'state',
-      },
-      1 => {'stateCode', 'pinCode', 'mobileNumber', 'email', 'gstin', 'pan'},
-      2 => {
+      0 => {'legalBusinessName', 'displayName'},
+      1 => {'addressLine1', 'city', 'state'},
+      2 => {'stateCode', 'pinCode', 'mobileNumber', 'email', 'gstin', 'pan'},
+      3 => {
         'bankName',
         'accountHolderName',
         'accountNumber',
@@ -282,7 +278,7 @@ class _BusinessProfileSetupScreenState
         'branch',
         'authorisedSignatoryName',
       },
-      3 => {'invoiceTerms', 'defaultFinancialYear'},
+      4 => {'invoiceTerms', 'defaultFinancialYear'},
       _ => allErrors.keys.toSet(),
     };
     return Map.fromEntries(
@@ -291,7 +287,7 @@ class _BusinessProfileSetupScreenState
   }
 
   int _firstStepWithError(Map<String, String> errors) {
-    for (var index = 0; index < 4; index++) {
+    for (var index = 0; index < ProfileSection.values.length; index++) {
       if (_errorsForStep(index, errors).isNotEmpty) {
         return index;
       }
@@ -302,9 +298,10 @@ class _BusinessProfileSetupScreenState
   String _subtitleForStep(int step) {
     return switch (step) {
       0 => 'Enter the legal and trading identity used on future documents.',
-      1 => 'Tax identifiers are validated locally and never uploaded.',
-      2 => 'Bank values stay in the local Windows application data folder.',
-      3 =>
+      1 => 'Enter the business address printed on future documents.',
+      2 => 'Tax identifiers are validated locally and never uploaded.',
+      3 => 'Bank values stay in the local Windows application data folder.',
+      4 =>
         'Images are copied into managed local storage; PNG or JPEG, up to 5 MB.',
       _ =>
         'Confirm the details below. Sensitive values are masked in this review.',

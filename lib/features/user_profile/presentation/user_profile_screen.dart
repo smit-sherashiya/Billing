@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
 import '../../../shared/presentation/account/change_password_dialog.dart';
+import '../../../shared/presentation/design_system/design_system.dart';
 import '../../../shared/presentation/desktop_shell.dart';
 import '../../../shared/presentation/unsaved_changes_guard.dart';
 import '../../managed_assets/domain/managed_asset.dart';
@@ -13,7 +14,9 @@ import '../domain/user_profile.dart';
 import '../domain/user_profile_validation.dart';
 
 class UserProfileScreen extends ConsumerStatefulWidget {
-  const UserProfileScreen({super.key});
+  const UserProfileScreen({super.key, this.initiallyEditing = false});
+
+  final bool initiallyEditing;
 
   @override
   ConsumerState<UserProfileScreen> createState() => _UserProfileScreenState();
@@ -37,6 +40,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
   @override
   void initState() {
     super.initState();
+    _editing = widget.initiallyEditing;
     _load();
   }
 
@@ -236,6 +240,28 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
     );
   }
 
+  InputDecoration _profileFieldDecoration(
+    BuildContext context, {
+    required String label,
+    String? errorText,
+    String? helperText,
+    bool alwaysReadOnly = false,
+  }) {
+    final detailMode = !_editing || alwaysReadOnly;
+    return InputDecoration(
+      labelText: label,
+      errorText: errorText,
+      helperText: helperText,
+      filled: detailMode,
+      fillColor: detailMode
+          ? Theme.of(context).colorScheme.surfaceContainerLow
+          : null,
+      border: detailMode ? InputBorder.none : null,
+      enabledBorder: detailMode ? InputBorder.none : null,
+      focusedBorder: detailMode ? InputBorder.none : null,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(appCoordinatorProvider).currentUser;
@@ -244,203 +270,236 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
       title: 'Profile',
       onBeforeNavigate: _confirmNavigation,
       child: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const SpeedyLoadingState(message: 'Loading user profileâ€¦')
           : SingleChildScrollView(
-              padding: const EdgeInsets.all(28),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 860),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
+              child: SpeedyResponsiveContainer(
+                maxWidth: SpeedyLayout.formContentWidth,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SpeedyPageHeader(
+                      title: 'User Profile',
+                      subtitle:
+                          'Personal contact details for the signed-in SpeedyBill user.',
+                      actions: [
+                        if (_editing)
+                          SpeedyButton.secondary(
+                            key: const Key('done-user-profile'),
+                            label: 'Done',
+                            icon: Icons.check_outlined,
+                            onPressed: () => setState(() => _editing = false),
+                          )
+                        else
+                          SpeedyButton.primary(
+                            key: const Key('edit-user-profile'),
+                            label: 'Edit Profile',
+                            icon: Icons.edit_outlined,
+                            onPressed: () => setState(() => _editing = true),
+                          ),
+                        if (_editing || _dirty)
+                          SpeedyButton.primary(
+                            key: const Key('save-user-profile'),
+                            label: 'Save Changes',
+                            icon: Icons.save_outlined,
+                            onPressed: _saving ? null : _save,
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: SpeedySpacing.lg),
+                    SpeedyCard(
+                      child: Wrap(
+                        spacing: SpeedySpacing.md,
+                        runSpacing: SpeedySpacing.sm,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           _ProfileAvatar(
                             bytes: _photoBytes,
                             name: _displayName.text,
-                            radius: 44,
+                            radius: 42,
                           ),
-                          const SizedBox(width: 18),
-                          Expanded(
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minWidth: 240),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
                                   _displayName.text,
-                                  style: Theme.of(
-                                    context,
-                                  ).textTheme.headlineMedium,
+                                  style: Theme.of(context).textTheme.titleLarge,
                                 ),
-                                Text('@${user?.username ?? ''}'),
+                                const SizedBox(height: SpeedySpacing.xxs),
+                                Text(
+                                  '@${user?.username ?? ''}',
+                                  style: Theme.of(context).textTheme.bodyMedium
+                                      ?.copyWith(
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.onSurfaceVariant,
+                                      ),
+                                ),
                               ],
                             ),
                           ),
-                          OutlinedButton.icon(
-                            key: const Key('edit-user-profile'),
-                            onPressed: () => setState(() => _editing = true),
-                            icon: const Icon(Icons.edit_outlined),
-                            label: const Text('Edit Profile'),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: SpeedySpacing.md),
+                    SpeedySection(
+                      title: 'Profile details',
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final fieldWidth = constraints.maxWidth >= 650
+                              ? (constraints.maxWidth - SpeedySpacing.md) / 2
+                              : constraints.maxWidth;
+                          return Wrap(
+                            spacing: SpeedySpacing.md,
+                            runSpacing: SpeedySpacing.md,
+                            children: [
+                              SizedBox(
+                                width: fieldWidth,
+                                child: TextField(
+                                  controller: _displayName,
+                                  readOnly: !_editing,
+                                  canRequestFocus: _editing,
+                                  onChanged: (_) => setState(() {}),
+                                  decoration: _profileFieldDecoration(
+                                    context,
+                                    label: 'Display name',
+                                    errorText: _errors['displayName'],
+                                  ),
+                                ),
+                              ),
+                              SizedBox(
+                                width: fieldWidth,
+                                child: TextFormField(
+                                  key: const Key('readonly-login-username'),
+                                  initialValue: user?.username ?? '',
+                                  readOnly: true,
+                                  canRequestFocus: false,
+                                  decoration: _profileFieldDecoration(
+                                    context,
+                                    label: 'Login username',
+                                    helperText: 'Username cannot be changed.',
+                                    alwaysReadOnly: true,
+                                  ),
+                                ),
+                              ),
+                              SizedBox(
+                                width: fieldWidth,
+                                child: TextField(
+                                  controller: _phone,
+                                  readOnly: !_editing,
+                                  canRequestFocus: _editing,
+                                  decoration: _profileFieldDecoration(
+                                    context,
+                                    label: 'Phone number',
+                                    errorText: _errors['phoneNumber'],
+                                  ),
+                                ),
+                              ),
+                              SizedBox(
+                                width: fieldWidth,
+                                child: TextField(
+                                  controller: _email,
+                                  readOnly: !_editing,
+                                  canRequestFocus: _editing,
+                                  decoration: _profileFieldDecoration(
+                                    context,
+                                    label: 'Email address',
+                                    errorText: _errors['email'],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: SpeedySpacing.md),
+                    SpeedySection(
+                      title: 'Profile photo',
+                      child: Wrap(
+                        spacing: SpeedySpacing.sm,
+                        runSpacing: SpeedySpacing.sm,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          _ProfileAvatar(
+                            bytes: _photoBytes,
+                            name: _displayName.text,
+                            radius: 32,
+                          ),
+                          SpeedyButton.secondary(
+                            label: _photoBytes == null
+                                ? 'Upload Photo'
+                                : 'Change Photo',
+                            icon: Icons.upload_outlined,
+                            onPressed: _editing ? _pickPhoto : null,
+                          ),
+                          SpeedyButton.quiet(
+                            label: 'Preview Photo',
+                            onPressed: _photoBytes == null
+                                ? null
+                                : _previewPhoto,
+                          ),
+                          SpeedyButton.quiet(
+                            label: 'Remove Photo',
+                            icon: Icons.delete_outline,
+                            onPressed: _editing && _photoBytes != null
+                                ? _removePhoto
+                                : null,
                           ),
                         ],
                       ),
-                      const SizedBox(height: 24),
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(22),
-                          child: LayoutBuilder(
-                            builder: (context, constraints) {
-                              final fieldWidth = constraints.maxWidth >= 650
-                                  ? (constraints.maxWidth - 16) / 2
-                                  : constraints.maxWidth;
-                              return Wrap(
-                                spacing: 16,
-                                runSpacing: 16,
-                                children: [
-                                  SizedBox(
-                                    width: fieldWidth,
-                                    child: TextField(
-                                      controller: _displayName,
-                                      enabled: _editing,
-                                      decoration: InputDecoration(
-                                        labelText: 'Display name',
-                                        errorText: _errors['displayName'],
-                                      ),
-                                    ),
-                                  ),
-                                  SizedBox(
-                                    width: fieldWidth,
-                                    child: TextFormField(
-                                      key: const Key('readonly-login-username'),
-                                      initialValue: user?.username ?? '',
-                                      readOnly: true,
-                                      decoration: const InputDecoration(
-                                        labelText: 'Login username',
-                                        helperText:
-                                            'Username cannot be changed.',
-                                      ),
-                                    ),
-                                  ),
-                                  SizedBox(
-                                    width: fieldWidth,
-                                    child: TextField(
-                                      controller: _phone,
-                                      enabled: _editing,
-                                      decoration: InputDecoration(
-                                        labelText: 'Phone number',
-                                        errorText: _errors['phoneNumber'],
-                                      ),
-                                    ),
-                                  ),
-                                  SizedBox(
-                                    width: fieldWidth,
-                                    child: TextField(
-                                      controller: _email,
-                                      enabled: _editing,
-                                      decoration: InputDecoration(
-                                        labelText: 'Email address',
-                                        errorText: _errors['email'],
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              );
-                            },
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(22),
-                          child: Wrap(
-                            spacing: 12,
-                            runSpacing: 12,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              _ProfileAvatar(
-                                bytes: _photoBytes,
-                                name: _displayName.text,
-                                radius: 34,
-                              ),
-                              OutlinedButton.icon(
-                                onPressed: _editing ? _pickPhoto : null,
-                                icon: const Icon(Icons.upload_outlined),
-                                label: Text(
-                                  _photoBytes == null
-                                      ? 'Upload Photo'
-                                      : 'Change Photo',
-                                ),
-                              ),
-                              OutlinedButton(
-                                onPressed: _photoBytes == null
-                                    ? null
-                                    : _previewPhoto,
-                                child: const Text('Preview Photo'),
-                              ),
-                              TextButton.icon(
-                                onPressed: _editing && _photoBytes != null
-                                    ? _removePhoto
-                                    : null,
-                                icon: const Icon(Icons.delete_outline),
-                                label: const Text('Remove Photo'),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      if (_notice != null) ...[
-                        const SizedBox(height: 14),
-                        Text(_notice!),
-                      ],
-                      const SizedBox(height: 16),
-                      if (_editing)
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: FilledButton.icon(
-                            onPressed: _saving ? null : _save,
-                            icon: const Icon(Icons.save_outlined),
-                            label: const Text('Save Changes'),
-                          ),
-                        ),
-                      const SizedBox(height: 16),
-                      Card(
-                        child: ExpansionTile(
-                          leading: const Icon(Icons.history),
-                          title: const Text('Profile version history'),
-                          children: [
-                            for (final revision in _history)
-                              ListTile(
-                                title: Text(
-                                  'Revision ${revision.revisionNumber} - '
-                                  '${revision.data.displayName}',
-                                ),
-                                trailing: revision.isCurrent
-                                    ? const Chip(label: Text('Current'))
-                                    : TextButton(
-                                        onPressed: () => _restore(revision),
-                                        child: const Text(
-                                          'Restore Previous Version',
-                                        ),
-                                      ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      ListTile(
-                        leading: const Icon(Icons.password_outlined),
-                        title: const Text('Change login password'),
-                        subtitle: const Text(
-                          'Requires the current password and is separate from '
-                          'normal profile editing.',
-                        ),
-                        trailing: OutlinedButton(
-                          onPressed: _changePassword,
-                          child: const Text('Change Password'),
-                        ),
+                    ),
+                    if (_notice != null) ...[
+                      const SizedBox(height: SpeedySpacing.md),
+                      SpeedyInlineFeedback(
+                        message: _notice!,
+                        tone: _errors.isEmpty
+                            ? SpeedyFeedbackTone.info
+                            : SpeedyFeedbackTone.error,
                       ),
                     ],
-                  ),
+                    const SizedBox(height: SpeedySpacing.md),
+                    SpeedySection(
+                      title: 'Profile version history',
+                      child: Column(
+                        children: [
+                          for (final revision in _history)
+                            ListTile(
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(
+                                'Revision ${revision.revisionNumber} - '
+                                '${revision.data.displayName}',
+                              ),
+                              trailing: revision.isCurrent
+                                  ? const SpeedyStatusChip(
+                                      label: 'Current',
+                                      kind: SpeedyStatusKind.success,
+                                    )
+                                  : SpeedyButton.quiet(
+                                      label: 'Restore Previous Version',
+                                      onPressed: () => _restore(revision),
+                                    ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: SpeedySpacing.md),
+                    SpeedySection(
+                      title: 'Password',
+                      subtitle:
+                          'Password changes are separate from profile editing.',
+                      trailing: SpeedyButton.secondary(
+                        label: 'Change Password',
+                        icon: Icons.password_outlined,
+                        onPressed: _changePassword,
+                      ),
+                      child: const Text(
+                        'Your current password is required before a new password is accepted.',
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

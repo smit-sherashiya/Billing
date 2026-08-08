@@ -19,6 +19,7 @@ import '../features/party_master/presentation/party_details_screen.dart';
 import '../features/party_master/presentation/party_editor_screen.dart';
 import '../features/party_master/presentation/party_list_screen.dart';
 import '../features/quality_master/presentation/quality_master_screen.dart';
+import '../features/quality_master/presentation/quality_details_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import '../features/startup/application/startup_route_resolver.dart';
 import '../features/startup/presentation/startup_screens.dart';
@@ -176,6 +177,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/settings/qualities',
         builder: (context, state) => const QualityMasterScreen(),
+      ),
+      GoRoute(
+        path: '/settings/qualities/:qualityId',
+        builder: (context, state) => QualityDetailsScreen(
+          qualityId: int.parse(state.pathParameters['qualityId']!),
+        ),
       ),
       GoRoute(
         path: '/settings/restore',

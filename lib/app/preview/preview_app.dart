@@ -18,6 +18,7 @@ import '../../features/party_master/presentation/party_editor_screen.dart';
 import '../../features/party_master/presentation/party_list_screen.dart';
 import '../../features/party_master/application/party_list_controller.dart';
 import '../../features/quality_master/presentation/quality_master_screen.dart';
+import '../../features/quality_master/presentation/quality_details_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/transactions/presentation/transaction_details_screen.dart';
 import '../../features/transactions/presentation/yearly_transactions_screen.dart';
@@ -241,8 +242,46 @@ GoRouter _buildPreviewRouter(String initialLocation) => GoRouter(
           builder: (context, state) => const BusinessProfileSettingsScreen(),
         ),
         GoRoute(
+          path: '/settings/business-profile/edit',
+          builder: (context, state) =>
+              const BusinessProfileSettingsScreen(initiallyEditing: true),
+        ),
+        GoRoute(
           path: '/settings/qualities',
           builder: (context, state) => const QualityMasterScreen(),
+        ),
+        GoRoute(
+          path: '/settings/qualities-empty',
+          builder: (context, state) => ProviderScope(
+            overrides: [
+              qualityRepositoryProvider.overrideWithValue(
+                PreviewQualityRepository(const []),
+              ),
+            ],
+            child: const QualityMasterScreen(),
+          ),
+        ),
+        GoRoute(
+          path: '/settings/qualities-no-results',
+          builder: (context, state) => const QualityMasterScreen(
+            initialQuery: 'No matching Quality 99999',
+          ),
+        ),
+        GoRoute(
+          path: '/settings/qualities/new',
+          builder: (context, state) => const _PreviewQualityEditorLauncher(),
+        ),
+        GoRoute(
+          path: '/settings/qualities/:qualityId/edit',
+          builder: (context, state) => _PreviewQualityEditorLauncher(
+            qualityId: int.parse(state.pathParameters['qualityId']!),
+          ),
+        ),
+        GoRoute(
+          path: '/settings/qualities/:qualityId',
+          builder: (context, state) => QualityDetailsScreen(
+            qualityId: int.parse(state.pathParameters['qualityId']!),
+          ),
         ),
         GoRoute(
           path: '/settings/restore',
@@ -256,6 +295,11 @@ GoRouter _buildPreviewRouter(String initialLocation) => GoRouter(
         GoRoute(
           path: '/profile',
           builder: (context, state) => const UserProfileScreen(),
+        ),
+        GoRoute(
+          path: '/profile/edit',
+          builder: (context, state) =>
+              const UserProfileScreen(initiallyEditing: true),
         ),
       ],
     ),
@@ -292,4 +336,45 @@ class _EmptyPreviewTransactionRepository
     String? financialYear,
     DocumentTransactionStatus? status,
   }) async => const [];
+}
+
+class _PreviewQualityEditorLauncher extends ConsumerStatefulWidget {
+  const _PreviewQualityEditorLauncher({this.qualityId});
+
+  final int? qualityId;
+
+  @override
+  ConsumerState<_PreviewQualityEditorLauncher> createState() =>
+      _PreviewQualityEditorLauncherState();
+}
+
+class _PreviewQualityEditorLauncherState
+    extends ConsumerState<_PreviewQualityEditorLauncher> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _open());
+  }
+
+  Future<void> _open() async {
+    final qualityId = widget.qualityId;
+    final quality = qualityId == null
+        ? null
+        : await ref.read(qualityRepositoryProvider).getById(qualityId);
+    if (!mounted) return;
+    await showQualityEditorDialog(context, quality: quality);
+    if (!mounted) return;
+    context.go(
+      qualityId == null
+          ? '/settings/qualities'
+          : '/settings/qualities/$qualityId',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => const DesktopShell(
+    selectedIndex: null,
+    title: 'Quality Editor',
+    child: Center(child: Text('Opening Quality editor...')),
+  );
 }

@@ -172,7 +172,7 @@ class PreviewSampleData {
         unit: 'MTR',
         gstRateBasisPoints: 500,
       ),
-      isActive: true,
+      isActive: false,
       createdAt: now.subtract(const Duration(days: 90)),
       updatedAt: now.subtract(const Duration(days: 10)),
     ),

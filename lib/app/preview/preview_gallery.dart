@@ -147,16 +147,58 @@ const previewDestinations = [
     icon: Icons.business_outlined,
   ),
   PreviewDestination(
+    title: 'Edit Business Profile',
+    subtitle: 'Grouped editing and document-header layout previews.',
+    path: '/settings/business-profile/edit',
+    icon: Icons.edit_note_outlined,
+  ),
+  PreviewDestination(
     title: 'User Profile',
     subtitle: 'Representative operator details without authentication.',
     path: '/profile',
     icon: Icons.account_circle_outlined,
   ),
   PreviewDestination(
+    title: 'Edit User Profile',
+    subtitle: 'Editable profile details and photo controls.',
+    path: '/profile/edit',
+    icon: Icons.manage_accounts_outlined,
+  ),
+  PreviewDestination(
     title: 'Quality Master',
     subtitle: 'In-memory quality records and validation workflow.',
     path: '/settings/qualities',
     icon: Icons.category_outlined,
+  ),
+  PreviewDestination(
+    title: 'Quality Â· Empty',
+    subtitle: 'Quality Master empty state and Add Quality action.',
+    path: '/settings/qualities-empty',
+    icon: Icons.category_outlined,
+  ),
+  PreviewDestination(
+    title: 'Quality Â· No results',
+    subtitle: 'Filtered Quality feedback and clear-search action.',
+    path: '/settings/qualities-no-results',
+    icon: Icons.search_off_outlined,
+  ),
+  PreviewDestination(
+    title: 'Quality details',
+    subtitle: 'Quality identity, GST rule, unit, and active status.',
+    path: '/settings/qualities/1',
+    icon: Icons.description_outlined,
+  ),
+  PreviewDestination(
+    title: 'Add Quality',
+    subtitle: 'Compact Quality form with v1.0 GST validation.',
+    path: '/settings/qualities/new',
+    icon: Icons.add_box_outlined,
+  ),
+  PreviewDestination(
+    title: 'Edit Quality',
+    subtitle: 'Populated Quality form and duplicate validation.',
+    path: '/settings/qualities/1/edit',
+    icon: Icons.edit_outlined,
   ),
   PreviewDestination(
     title: 'Settings / System Status',

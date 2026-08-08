@@ -2,9 +2,10 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../../../shared/presentation/design_system/design_system.dart';
 import '../domain/business_profile.dart';
 
-enum ProfileSection { identity, contactTax, banking, documentsTerms }
+enum ProfileSection { identity, address, contactTax, banking, documentsTerms }
 
 class BusinessProfileFormController {
   BusinessProfileFormController({BusinessProfileData? initial}) {
@@ -131,6 +132,8 @@ class BusinessProfileSectionForm extends StatelessWidget {
     required this.onPickSignature,
     this.logoPreviewBytes,
     this.onRemoveLogo,
+    this.editable = true,
+    this.onChanged,
     super.key,
   });
 
@@ -141,6 +144,8 @@ class BusinessProfileSectionForm extends StatelessWidget {
   final VoidCallback onPickSignature;
   final Uint8List? logoPreviewBytes;
   final VoidCallback? onRemoveLogo;
+  final bool editable;
+  final VoidCallback? onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -152,6 +157,8 @@ class BusinessProfileSectionForm extends StatelessWidget {
           'legalBusinessName',
         ),
         _field(controller.displayName, 'Display name', 'displayName'),
+      ]),
+      ProfileSection.address => _grid([
         _field(controller.addressLine1, 'Address line 1', 'addressLine1'),
         _field(
           controller.addressLine2,
@@ -197,14 +204,14 @@ class BusinessProfileSectionForm extends StatelessWidget {
                 path: controller.logoPath,
                 hasManagedAsset: controller.logoAssetId != null,
                 previewBytes: logoPreviewBytes,
-                onPressed: onPickLogo,
-                onRemove: onRemoveLogo,
+                onPressed: editable ? onPickLogo : null,
+                onRemove: editable ? onRemoveLogo : null,
               ),
               _FileChoice(
                 label: 'Signature image',
                 path: controller.signatureImagePath,
                 icon: Icons.draw_outlined,
-                onPressed: onPickSignature,
+                onPressed: editable ? onPickSignature : null,
               ),
             ],
           ),
@@ -257,6 +264,8 @@ class BusinessProfileSectionForm extends StatelessWidget {
   }) {
     return TextField(
       controller: textController,
+      readOnly: !editable,
+      onChanged: (_) => onChanged?.call(),
       maxLines: maxLines,
       textInputAction: maxLines > 1
           ? TextInputAction.newline
@@ -284,7 +293,7 @@ class _CompanyLogoChoice extends StatelessWidget {
   final String? path;
   final bool hasManagedAsset;
   final Uint8List? previewBytes;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   final VoidCallback? onRemove;
 
   @override
@@ -383,7 +392,7 @@ class _FileChoice extends StatelessWidget {
   final String label;
   final String? path;
   final IconData icon;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -420,4 +429,142 @@ class _FileChoice extends StatelessWidget {
   }
 
   String _fileName(String path) => path.split(RegExp(r'[/\\]')).last;
+}
+
+class BusinessDocumentHeaderPreview extends StatelessWidget {
+  const BusinessDocumentHeaderPreview({
+    required this.data,
+    required this.showLogo,
+    super.key,
+    this.logoBytes,
+    this.label,
+  });
+
+  final BusinessProfileData data;
+  final bool showLogo;
+  final Uint8List? logoBytes;
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) {
+    final address = [
+      data.addressLine1,
+      data.addressLine2,
+      data.city,
+      data.state,
+      data.pinCode,
+    ].whereType<String>().where((value) => value.trim().isNotEmpty).join(', ');
+    final identity = Column(
+      crossAxisAlignment: showLogo
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.center,
+      children: [
+        Text(
+          data.displayName.isEmpty ? data.legalBusinessName : data.displayName,
+          textAlign: showLogo ? TextAlign.start : TextAlign.center,
+          style: Theme.of(
+            context,
+          ).textTheme.titleLarge?.copyWith(fontWeight: SpeedyTypography.bold),
+        ),
+        const SizedBox(height: SpeedySpacing.xxs),
+        Text(
+          address,
+          textAlign: showLogo ? TextAlign.start : TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        const SizedBox(height: SpeedySpacing.xxs),
+        Text(
+          'GSTIN ${data.gstin}  |  PAN ${data.pan}',
+          textAlign: showLogo ? TextAlign.start : TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            fontWeight: SpeedyTypography.semiBold,
+          ),
+        ),
+      ],
+    );
+    return Semantics(
+      label: showLogo ? 'Document header with logo' : 'No-logo document header',
+      child: SurfacePanel(
+        padding: const EdgeInsets.all(SpeedySpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              label ?? (showLogo ? 'Current logo layout' : 'No-logo layout'),
+              style: Theme.of(context).textTheme.labelLarge,
+            ),
+            const SizedBox(height: SpeedySpacing.sm),
+            Container(
+              constraints: const BoxConstraints(minHeight: 118),
+              padding: const EdgeInsets.all(SpeedySpacing.md),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surfaceContainerLowest,
+                border: Border.all(
+                  color: Theme.of(context).colorScheme.outlineVariant,
+                ),
+                borderRadius: BorderRadius.circular(SpeedyRadii.control),
+              ),
+              child: showLogo
+                  ? Row(
+                      children: [
+                        SizedBox(
+                          width: 112,
+                          height: 72,
+                          child: logoBytes == null
+                              ? Container(
+                                  key: const Key('document-logo-placeholder'),
+                                  decoration: BoxDecoration(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.surfaceContainerLow,
+                                    border: Border.all(
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.outlineVariant,
+                                    ),
+                                    borderRadius: BorderRadius.circular(
+                                      SpeedyRadii.control,
+                                    ),
+                                  ),
+                                  child: Center(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          'LOGO',
+                                          style: Theme.of(
+                                            context,
+                                          ).textTheme.labelMedium,
+                                        ),
+                                        const SizedBox(
+                                          height: SpeedySpacing.xxs,
+                                        ),
+                                        Text(
+                                          'No logo selected',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall
+                                              ?.copyWith(
+                                                color: Theme.of(
+                                                  context,
+                                                ).colorScheme.onSurfaceVariant,
+                                              ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                )
+                              : Image.memory(logoBytes!, fit: BoxFit.contain),
+                        ),
+                        const SizedBox(width: SpeedySpacing.md),
+                        Expanded(child: identity),
+                      ],
+                    )
+                  : Center(child: identity),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
