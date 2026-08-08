@@ -80,7 +80,6 @@ class DriftBillRepository implements BillRepository {
                 dueDate: _date(challan.challanDate),
                 placeOfSupplyState: placeOfSupplyState,
                 placeOfSupplyStateCode: placeOfSupplyStateCode,
-                billRemark: Value(_clean(challan.remarks)),
                 createdAt: now,
                 updatedAt: now,
               ),

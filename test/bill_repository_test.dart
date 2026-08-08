@@ -109,7 +109,7 @@ void main() {
   );
 
   test(
-    'Draft copies snapshots, defaults dates, persists and resumes',
+    'Bill draft starts with empty Remark and persists its own Remark',
     () async {
       final challan = await savedChallan();
       final created = await bills.getOrCreateDraft(challan);
@@ -118,7 +118,7 @@ void main() {
       expect(created.supplyDate, challan.challanDate);
       expect(created.dueDays, 0);
       expect(created.dueDate, challan.challanDate);
-      expect(created.remark, 'Initial Challan Remark');
+      expect(created.remark, isNull);
       expect(created.party.partyName, challan.party.partyName);
       expect(created.quality.hsnSac, challan.quality.hsnSac);
 
@@ -127,6 +127,10 @@ void main() {
       expect(resumed.id, created.id);
       expect(resumed.rate!.paisePerMetre, 2650);
       expect(resumed.remark, 'Independent Bill Remark');
+      expect(
+        (await challans.getById(challan.id))!.remarks,
+        'Initial Challan Remark',
+      );
       expect(saved.currentRevision, 2);
     },
   );
@@ -356,7 +360,7 @@ void main() {
   );
 
   test(
-    'linked Challan update keeps Bill-specific data and recalculates',
+    'linked Challan update preserves Bill Remark and syncs shared fields',
     () async {
       final challan = await savedChallan(takaCount: 2);
       final draft = await bills.getOrCreateDraft(challan);
