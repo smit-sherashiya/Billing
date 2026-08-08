@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 
 import '../../../app/providers.dart';
 import '../../../shared/presentation/desktop_shell.dart';
+import '../../../shared/presentation/design_system/design_system.dart';
 import '../domain/challan.dart';
 import 'challan_summary.dart';
 
@@ -132,12 +133,16 @@ class _ChallanDetailsScreenState extends ConsumerState<ChallanDetailsScreen> {
         future: _challan,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
+            return const SpeedyLoadingState(
+              message: 'Loading Challan details\u2026',
+            );
           }
           final challan = snapshot.data;
           if (challan == null) {
-            return const Center(
-              child: Text('Challan details are unavailable.'),
+            return const SpeedyErrorState(
+              title: 'Challan unavailable',
+              message: 'The requested Challan could not be found.',
+              actionLabel: null,
             );
           }
           return _content(context, challan);
@@ -149,137 +154,175 @@ class _ChallanDetailsScreenState extends ConsumerState<ChallanDetailsScreen> {
   Widget _content(BuildContext context, Challan challan) {
     final hasCurrentPdf = challan.currentPdfPath != null;
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(28),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1040),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (!hasCurrentPdf) ...[
-                const Card(
-                  child: ListTile(
-                    leading: Icon(Icons.error_outline),
-                    title: Text('PDF unavailable for the current revision.'),
-                    subtitle: Text(
-                      'Printing and Bill generation stay disabled until Retry PDF succeeds.',
-                    ),
-                  ),
+      child: SpeedyResponsiveContainer(
+        maxWidth: SpeedyLayout.contentWidth,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SpeedyPageHeader(
+              title: 'Challan ${challan.documentNumber}',
+              subtitle: challan.party.partyName,
+              actions: [_statusChip(challan)],
+            ),
+            const SizedBox(height: SpeedySpacing.md),
+            Wrap(
+              spacing: SpeedySpacing.xs,
+              runSpacing: SpeedySpacing.xs,
+              children: [
+                FilledButton.icon(
+                  onPressed: challan.canEdit && !_working
+                      ? () => context.go('/challans/${challan.id}/edit')
+                      : null,
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('Edit'),
                 ),
-                const SizedBox(height: 16),
+                OutlinedButton.icon(
+                  onPressed:
+                      challan.status != ChallanStatus.cancelled &&
+                          hasCurrentPdf &&
+                          !_working
+                      ? () => context.go('/challans/${challan.id}/bill')
+                      : null,
+                  icon: const Icon(Icons.receipt_long_outlined),
+                  label: const Text('Create / Open Bill'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _working || !hasCurrentPdf
+                      ? null
+                      : () => _print(challan),
+                  icon: const Icon(Icons.print_outlined),
+                  label: const Text('Print'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _working ? null : _regenerate,
+                  icon: const Icon(Icons.refresh),
+                  label: Text(hasCurrentPdf ? 'Regenerate PDF' : 'Retry PDF'),
+                ),
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.error,
+                  ),
+                  onPressed:
+                      challan.status == ChallanStatus.billPending && !_working
+                      ? () => _cancel(challan)
+                      : null,
+                  icon: const Icon(Icons.cancel_outlined),
+                  label: const Text('Cancel'),
+                ),
               ],
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  FilledButton.icon(
-                    onPressed:
-                        challan.status != ChallanStatus.cancelled &&
-                            hasCurrentPdf &&
-                            !_working
-                        ? () => context.go('/challans/${challan.id}/bill')
-                        : null,
-                    icon: const Icon(Icons.receipt_long_outlined),
-                    label: const Text('Create / Open Bill'),
-                  ),
-                  FilledButton.icon(
-                    onPressed: challan.canEdit && !_working
-                        ? () => context.go('/challans/${challan.id}/edit')
-                        : null,
-                    icon: const Icon(Icons.edit_outlined),
-                    label: const Text('Edit'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _working || !hasCurrentPdf
-                        ? null
-                        : () => _print(challan),
-                    icon: const Icon(Icons.print_outlined),
-                    label: const Text('Print'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _working ? null : _regenerate,
-                    icon: const Icon(Icons.refresh),
-                    label: Text(hasCurrentPdf ? 'Regenerate PDF' : 'Retry PDF'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed:
-                        challan.status == ChallanStatus.billPending && !_working
-                        ? () => _cancel(challan)
-                        : null,
-                    icon: const Icon(Icons.cancel_outlined),
-                    label: const Text('Cancel'),
-                  ),
-                ],
+            ),
+            if (!hasCurrentPdf) ...[
+              const SizedBox(height: SpeedySpacing.md),
+              const SpeedyInlineFeedback(
+                title: 'PDF unavailable for the current revision.',
+                message:
+                    'Printing and Bill generation stay disabled until Retry PDF succeeds.',
+                tone: SpeedyFeedbackTone.error,
               ),
-              const SizedBox(height: 24),
-              ChallanSummary(challan: challan),
-              const SizedBox(height: 22),
-              Text(
-                'Taka Entries',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 8),
-              _takaTable(context, challan),
-              const SizedBox(height: 24),
-              Text(
-                'Revision and Audit Timeline',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 8),
-              FutureBuilder<List<ChallanRevision>>(
+            ],
+            const SizedBox(height: SpeedySpacing.lg),
+            ChallanSummary(challan: challan),
+            const SizedBox(height: SpeedySpacing.lg),
+            SpeedySection(
+              title: 'Taka Entries',
+              subtitle:
+                  '${challan.totalTaka} taka \u00b7 ${challan.totalMetresFormatted} metres',
+              child: _takaTable(context, challan),
+            ),
+            const SizedBox(height: SpeedySpacing.lg),
+            SpeedySection(
+              title: 'Revision and Audit Timeline',
+              subtitle: 'Saved document events for this Challan.',
+              child: FutureBuilder<List<ChallanRevision>>(
                 future: ref
                     .read(challanRepositoryProvider)
                     .listRevisions(challan.id),
                 builder: (context, snapshot) {
+                  if (snapshot.connectionState != ConnectionState.done) {
+                    return const SpeedyLoadingState(
+                      message: 'Loading revision history\u2026',
+                    );
+                  }
                   final revisions = snapshot.data ?? const [];
                   if (revisions.isEmpty) {
                     return const Text('No revision history is available.');
                   }
                   return Column(
                     children: [
-                      for (final revision in revisions)
+                      for (
+                        var index = 0;
+                        index < revisions.length;
+                        index++
+                      ) ...[
+                        if (index > 0) const Divider(height: 1),
                         ListTile(
                           contentPadding: EdgeInsets.zero,
                           leading: const Icon(Icons.history),
                           title: Text(
-                            'Revision ${revision.revisionNumber} - '
-                            '${_eventLabel(revision.eventType)}',
+                            'Revision ${revisions[index].revisionNumber} \u00b7 '
+                            '${_eventLabel(revisions[index].eventType)}',
                           ),
                           subtitle: Text(
                             DateFormat(
                               'dd MMM yyyy, HH:mm',
-                            ).format(revision.createdAt.toLocal()),
+                            ).format(revisions[index].createdAt.toLocal()),
                           ),
                         ),
+                      ],
                     ],
                   );
                 },
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 
+  Widget _statusChip(Challan challan) => switch (challan.status) {
+    ChallanStatus.billPending => const SpeedyStatusChip(
+      label: 'Bill Pending',
+      kind: SpeedyStatusKind.warning,
+    ),
+    ChallanStatus.billed => const SpeedyStatusChip(
+      label: 'Billed',
+      kind: SpeedyStatusKind.success,
+    ),
+    ChallanStatus.cancelled => const SpeedyStatusChip(
+      label: 'Cancelled',
+      kind: SpeedyStatusKind.error,
+    ),
+  };
+
   Widget _takaTable(BuildContext context, Challan challan) {
-    return Table(
-      columnWidths: const {
-        0: FixedColumnWidth(58),
-        1: FlexColumnWidth(),
-        2: FixedColumnWidth(180),
-      },
-      border: TableBorder.all(color: const Color(0xFFE1E5EE)),
-      children: [
-        _tableRow(context, 'Sr.', 'Taka No.', 'Metres', header: true),
-        for (final entry in challan.takaEntries)
-          _tableRow(
-            context,
-            '${entry.serialNumber}',
-            entry.takaNumber,
-            entry.metres.formatted,
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: SizedBox(
+          width: constraints.maxWidth < 520 ? 520 : constraints.maxWidth,
+          child: Table(
+            columnWidths: const {
+              0: FixedColumnWidth(64),
+              1: FlexColumnWidth(),
+              2: FixedColumnWidth(180),
+            },
+            border: TableBorder.all(
+              color: Theme.of(context).colorScheme.outlineVariant,
+            ),
+            children: [
+              _tableRow(context, 'Row', 'Taka No.', 'Metres', header: true),
+              for (final entry in challan.takaEntries)
+                _tableRow(
+                  context,
+                  '${entry.serialNumber}',
+                  entry.takaNumber,
+                  entry.metres.formatted,
+                ),
+            ],
           ),
-      ],
+        ),
+      ),
     );
   }
 
@@ -295,11 +338,22 @@ class _ChallanDetailsScreenState extends ConsumerState<ChallanDetailsScreen> {
             context,
           ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700)
         : Theme.of(context).textTheme.bodyMedium;
-    Widget cell(String value) => Padding(
+    Widget cell(String value, {TextAlign? align}) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      child: Text(value, style: style),
+      child: Text(value, style: style, textAlign: align),
     );
-    return TableRow(children: [cell(serial), cell(taka), cell(metres)]);
+    return TableRow(
+      decoration: header
+          ? BoxDecoration(
+              color: Theme.of(context).colorScheme.surfaceContainerLow,
+            )
+          : null,
+      children: [
+        cell(serial),
+        cell(taka),
+        cell(metres, align: TextAlign.right),
+      ],
+    );
   }
 
   String _eventLabel(String event) => switch (event) {

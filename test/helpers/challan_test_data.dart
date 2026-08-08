@@ -93,6 +93,7 @@ ChallanDraft testChallanDraft({
   int qualityId = 1,
   String financialYear = '2026-27',
   int takaCount = 2,
+  String? declaration,
   String? remarks = 'Handle with care',
   BrokerSnapshot? broker,
   String partyName = 'Aarav Textiles',
@@ -119,6 +120,7 @@ ChallanDraft testChallanDraft({
       gstRateBasisPoints: gstRateBasisPoints,
     ),
     takaEntries: testTakaEntries(takaCount),
+    declaration: declaration,
     remarks: remarks,
   );
 }
@@ -128,6 +130,7 @@ Challan testChallan({
   String partyName = 'Aarav Textiles',
   String brokerName = 'Mehta Brokerage',
   String qualityName = 'MOSS MELO JEQARD BORDAR',
+  String declaration = defaultChallanDeclaration,
   String? remarks = 'Handle with care',
   String? logoPath,
   String? logoAssetId,
@@ -151,6 +154,7 @@ Challan testChallan({
     broker: BrokerSnapshot(brokerId: 1, brokerName: brokerName),
     quality: testQualitySnapshot(qualityName: qualityName),
     takaEntries: entries,
+    declaration: declaration,
     remarks: remarks,
     createdAt: DateTime.utc(2026, 8, 1),
     updatedAt: DateTime.utc(2026, 8, 1),

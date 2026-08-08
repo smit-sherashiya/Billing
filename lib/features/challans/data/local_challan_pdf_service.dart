@@ -304,7 +304,7 @@ class LocalChallanPdfService implements ChallanPdfService {
                 pw.Expanded(
                   child: pw.Center(
                     child: pw.Text(
-                      'NO DYEING GUARANTEE',
+                      challan.declaration,
                       textAlign: pw.TextAlign.center,
                       style: pw.TextStyle(
                         fontSize: 5.4,

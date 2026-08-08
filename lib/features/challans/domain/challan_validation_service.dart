@@ -17,6 +17,9 @@ class ChallanValidationService {
         draft.quality.qualityName.trim().isEmpty) {
       errors['quality'] = 'Select a quality from Quality Master.';
     }
+    if (draft.declaration != null && draft.declaration!.trim().isEmpty) {
+      errors['declaration'] = 'Declaration is required.';
+    }
     final remarks = draft.remarks?.trim();
     if (remarks != null && remarks.length > maximumRemarksLength) {
       errors['remarks'] =

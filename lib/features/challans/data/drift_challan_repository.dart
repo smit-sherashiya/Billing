@@ -70,6 +70,7 @@ class DriftChallanRepository implements ChallanRepository {
               brokerNameSnapshot: Value(draft.broker.brokerName),
               qualityId: Value(draft.quality.qualityId),
               qualitySnapshotJson: jsonEncode(draft.quality.toJson()),
+              declaration: Value(draft.declaration!),
               remarks: Value(_cleanRemarks(draft.remarks)),
               totalTaka: draft.takaEntries.length,
               totalMetresHundredths: draft.totalMetresHundredths,
@@ -91,6 +92,7 @@ class DriftChallanRepository implements ChallanRepository {
           broker: draft.broker,
           quality: draft.quality,
           takaEntries: draft.takaEntries,
+          declaration: draft.declaration,
           remarks: draft.remarks,
         ),
         createdAt: now,
@@ -127,8 +129,10 @@ class DriftChallanRepository implements ChallanRepository {
         broker: raw.broker,
         quality: raw.quality,
         takaEntries: raw.takaEntries,
+        declaration: raw.declaration,
         remarks: raw.remarks,
       ),
+      fallbackDeclaration: existing.declaration,
     );
     final revision = existing.currentRevision + 1;
     final now = _clock().toUtc();
@@ -149,6 +153,7 @@ class DriftChallanRepository implements ChallanRepository {
               brokerNameSnapshot: Value(draft.broker.brokerName),
               qualityId: Value(draft.quality.qualityId),
               qualitySnapshotJson: Value(jsonEncode(draft.quality.toJson())),
+              declaration: Value(draft.declaration!),
               remarks: Value(_cleanRemarks(draft.remarks)),
               totalTaka: Value(draft.takaEntries.length),
               totalMetresHundredths: Value(draft.totalMetresHundredths),
@@ -226,6 +231,7 @@ class DriftChallanRepository implements ChallanRepository {
           broker: existing.broker,
           quality: existing.quality,
           takaEntries: existing.takaEntries,
+          declaration: existing.declaration,
           remarks: existing.remarks,
           cancellationReason: cleanReason,
           createdAt: existing.createdAt,
@@ -583,6 +589,7 @@ class DriftChallanRepository implements ChallanRepository {
             ),
           )
           .toList(growable: false),
+      declaration: row.declaration,
       remarks: row.remarks,
       cancellationReason: row.cancellationReason,
       createdAt: row.createdAt,
@@ -612,13 +619,17 @@ class DriftChallanRepository implements ChallanRepository {
       broker: draft.broker,
       quality: draft.quality,
       takaEntries: draft.takaEntries,
+      declaration: draft.declaration!,
       remarks: _cleanRemarks(draft.remarks),
       createdAt: createdAt,
       updatedAt: updatedAt,
     );
   }
 
-  ChallanDraft _validated(ChallanDraft raw) {
+  ChallanDraft _validated(
+    ChallanDraft raw, {
+    String fallbackDeclaration = defaultChallanDeclaration,
+  }) {
     final normalized = ChallanDraft(
       financialYear: raw.financialYear.trim(),
       challanDate: raw.challanDate,
@@ -635,6 +646,7 @@ class DriftChallanRepository implements ChallanRepository {
             metres: raw.takaEntries[index].metres,
           ),
       ],
+      declaration: _cleanDeclaration(raw.declaration ?? fallbackDeclaration),
       remarks: _cleanRemarks(raw.remarks),
     );
     final errors = _validationService.validate(normalized);
@@ -652,6 +664,8 @@ class DriftChallanRepository implements ChallanRepository {
     final clean = value?.trim();
     return clean == null || clean.isEmpty ? null : clean;
   }
+
+  String _cleanDeclaration(String value) => value.trim();
 
   Future<void> _audit(
     String event,

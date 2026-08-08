@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 
+import '../../features/challans/domain/challan.dart';
 import '../../features/managed_assets/domain/managed_asset.dart';
 import '../../features/managed_assets/domain/managed_image_validator.dart';
 import 'database_location.dart';
@@ -277,6 +278,8 @@ class Challans extends Table {
   )();
   TextColumn get qualitySnapshotJson => text()();
 
+  TextColumn get declaration =>
+      text().withDefault(const Constant(defaultChallanDeclaration))();
   TextColumn get remarks => text().nullable()();
   IntColumn get totalTaka => integer()();
   IntColumn get totalMetresHundredths => integer()();
@@ -453,7 +456,7 @@ class BillRevisions extends Table {
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
-  static const currentSchemaVersion = 6;
+  static const currentSchemaVersion = 7;
 
   factory AppDatabase.local({DatabaseLocationService? location}) =>
       AppDatabase(_openConnection(location ?? const DatabaseLocationService()));
@@ -467,7 +470,7 @@ class AppDatabase extends _$AppDatabase {
       await migrator.createAll();
     },
     onUpgrade: (migrator, from, to) async {
-      if (to != currentSchemaVersion || from < 1 || from > 5) {
+      if (to != currentSchemaVersion || from < 1 || from > 6) {
         throw StateError(
           'Unsupported database migration from version $from to $to.',
         );
@@ -518,6 +521,10 @@ class AppDatabase extends _$AppDatabase {
         );
         await _addLicenceColumnIfMissing('token_id', 'TEXT NULL');
       }
+      if (from < 7) {
+        await _addChallanDeclarationIfMissing();
+        await _backfillLegacyChallanRevisionDeclarations();
+      }
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
@@ -525,6 +532,34 @@ class AppDatabase extends _$AppDatabase {
       await _seedDefaultQualityIfEmpty();
     },
   );
+
+  Future<void> _addChallanDeclarationIfMissing() async {
+    final columns = await customSelect("PRAGMA table_info('challans')").get();
+    if (columns.any((row) => row.read<String>('name') == 'declaration')) {
+      return;
+    }
+    await customStatement(
+      "ALTER TABLE challans ADD COLUMN declaration TEXT NOT NULL "
+      "DEFAULT 'NO DYEING GUARANTEE'",
+    );
+  }
+
+  Future<void> _backfillLegacyChallanRevisionDeclarations() async {
+    final revisions = await customSelect(
+      'SELECT id, snapshot_json FROM challan_revisions',
+    ).get();
+    for (final revision in revisions) {
+      final id = revision.read<int>('id');
+      final encoded = revision.read<String>('snapshot_json');
+      final snapshot = (jsonDecode(encoded) as Map).cast<String, Object?>();
+      if (snapshot.containsKey('declaration')) continue;
+      snapshot['declaration'] = defaultChallanDeclaration;
+      await customStatement(
+        'UPDATE challan_revisions SET snapshot_json = ? WHERE id = ?',
+        [jsonEncode(snapshot), id],
+      );
+    }
+  }
 
   Future<void> _seedDefaultQualityIfEmpty() async {
     final existing = await (select(qualities)..limit(1)).getSingleOrNull();

@@ -8846,6 +8846,18 @@ class $ChallansTable extends Challans
         type: DriftSqlType.string,
         requiredDuringInsert: true,
       );
+  static const VerificationMeta _declarationMeta = const VerificationMeta(
+    'declaration',
+  );
+  @override
+  late final GeneratedColumn<String> declaration = GeneratedColumn<String>(
+    'declaration',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(defaultChallanDeclaration),
+  );
   static const VerificationMeta _remarksMeta = const VerificationMeta(
     'remarks',
   );
@@ -8929,6 +8941,7 @@ class $ChallansTable extends Challans
     brokerNameSnapshot,
     qualityId,
     qualitySnapshotJson,
+    declaration,
     remarks,
     totalTaka,
     totalMetresHundredths,
@@ -9094,6 +9107,15 @@ class $ChallansTable extends Challans
     } else if (isInserting) {
       context.missing(_qualitySnapshotJsonMeta);
     }
+    if (data.containsKey('declaration')) {
+      context.handle(
+        _declarationMeta,
+        declaration.isAcceptableOrUnknown(
+          data['declaration']!,
+          _declarationMeta,
+        ),
+      );
+    }
     if (data.containsKey('remarks')) {
       context.handle(
         _remarksMeta,
@@ -9221,6 +9243,10 @@ class $ChallansTable extends Challans
         DriftSqlType.string,
         data['${effectivePrefix}quality_snapshot_json'],
       )!,
+      declaration: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}declaration'],
+      )!,
       remarks: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}remarks'],
@@ -9271,6 +9297,7 @@ class ChallanRow extends DataClass implements Insertable<ChallanRow> {
   final String? brokerNameSnapshot;
   final int? qualityId;
   final String qualitySnapshotJson;
+  final String declaration;
   final String? remarks;
   final int totalTaka;
   final int totalMetresHundredths;
@@ -9294,6 +9321,7 @@ class ChallanRow extends DataClass implements Insertable<ChallanRow> {
     this.brokerNameSnapshot,
     this.qualityId,
     required this.qualitySnapshotJson,
+    required this.declaration,
     this.remarks,
     required this.totalTaka,
     required this.totalMetresHundredths,
@@ -9328,6 +9356,7 @@ class ChallanRow extends DataClass implements Insertable<ChallanRow> {
       map['quality_id'] = Variable<int>(qualityId);
     }
     map['quality_snapshot_json'] = Variable<String>(qualitySnapshotJson);
+    map['declaration'] = Variable<String>(declaration);
     if (!nullToAbsent || remarks != null) {
       map['remarks'] = Variable<String>(remarks);
     }
@@ -9367,6 +9396,7 @@ class ChallanRow extends DataClass implements Insertable<ChallanRow> {
           ? const Value.absent()
           : Value(qualityId),
       qualitySnapshotJson: Value(qualitySnapshotJson),
+      declaration: Value(declaration),
       remarks: remarks == null && nullToAbsent
           ? const Value.absent()
           : Value(remarks),
@@ -9412,6 +9442,7 @@ class ChallanRow extends DataClass implements Insertable<ChallanRow> {
       qualitySnapshotJson: serializer.fromJson<String>(
         json['qualitySnapshotJson'],
       ),
+      declaration: serializer.fromJson<String>(json['declaration']),
       remarks: serializer.fromJson<String?>(json['remarks']),
       totalTaka: serializer.fromJson<int>(json['totalTaka']),
       totalMetresHundredths: serializer.fromJson<int>(
@@ -9446,6 +9477,7 @@ class ChallanRow extends DataClass implements Insertable<ChallanRow> {
       'brokerNameSnapshot': serializer.toJson<String?>(brokerNameSnapshot),
       'qualityId': serializer.toJson<int?>(qualityId),
       'qualitySnapshotJson': serializer.toJson<String>(qualitySnapshotJson),
+      'declaration': serializer.toJson<String>(declaration),
       'remarks': serializer.toJson<String?>(remarks),
       'totalTaka': serializer.toJson<int>(totalTaka),
       'totalMetresHundredths': serializer.toJson<int>(totalMetresHundredths),
@@ -9472,6 +9504,7 @@ class ChallanRow extends DataClass implements Insertable<ChallanRow> {
     Value<String?> brokerNameSnapshot = const Value.absent(),
     Value<int?> qualityId = const Value.absent(),
     String? qualitySnapshotJson,
+    String? declaration,
     Value<String?> remarks = const Value.absent(),
     int? totalTaka,
     int? totalMetresHundredths,
@@ -9498,6 +9531,7 @@ class ChallanRow extends DataClass implements Insertable<ChallanRow> {
         : this.brokerNameSnapshot,
     qualityId: qualityId.present ? qualityId.value : this.qualityId,
     qualitySnapshotJson: qualitySnapshotJson ?? this.qualitySnapshotJson,
+    declaration: declaration ?? this.declaration,
     remarks: remarks.present ? remarks.value : this.remarks,
     totalTaka: totalTaka ?? this.totalTaka,
     totalMetresHundredths: totalMetresHundredths ?? this.totalMetresHundredths,
@@ -9547,6 +9581,9 @@ class ChallanRow extends DataClass implements Insertable<ChallanRow> {
       qualitySnapshotJson: data.qualitySnapshotJson.present
           ? data.qualitySnapshotJson.value
           : this.qualitySnapshotJson,
+      declaration: data.declaration.present
+          ? data.declaration.value
+          : this.declaration,
       remarks: data.remarks.present ? data.remarks.value : this.remarks,
       totalTaka: data.totalTaka.present ? data.totalTaka.value : this.totalTaka,
       totalMetresHundredths: data.totalMetresHundredths.present
@@ -9579,6 +9616,7 @@ class ChallanRow extends DataClass implements Insertable<ChallanRow> {
           ..write('brokerNameSnapshot: $brokerNameSnapshot, ')
           ..write('qualityId: $qualityId, ')
           ..write('qualitySnapshotJson: $qualitySnapshotJson, ')
+          ..write('declaration: $declaration, ')
           ..write('remarks: $remarks, ')
           ..write('totalTaka: $totalTaka, ')
           ..write('totalMetresHundredths: $totalMetresHundredths, ')
@@ -9607,6 +9645,7 @@ class ChallanRow extends DataClass implements Insertable<ChallanRow> {
     brokerNameSnapshot,
     qualityId,
     qualitySnapshotJson,
+    declaration,
     remarks,
     totalTaka,
     totalMetresHundredths,
@@ -9634,6 +9673,7 @@ class ChallanRow extends DataClass implements Insertable<ChallanRow> {
           other.brokerNameSnapshot == this.brokerNameSnapshot &&
           other.qualityId == this.qualityId &&
           other.qualitySnapshotJson == this.qualitySnapshotJson &&
+          other.declaration == this.declaration &&
           other.remarks == this.remarks &&
           other.totalTaka == this.totalTaka &&
           other.totalMetresHundredths == this.totalMetresHundredths &&
@@ -9659,6 +9699,7 @@ class ChallansCompanion extends UpdateCompanion<ChallanRow> {
   final Value<String?> brokerNameSnapshot;
   final Value<int?> qualityId;
   final Value<String> qualitySnapshotJson;
+  final Value<String> declaration;
   final Value<String?> remarks;
   final Value<int> totalTaka;
   final Value<int> totalMetresHundredths;
@@ -9682,6 +9723,7 @@ class ChallansCompanion extends UpdateCompanion<ChallanRow> {
     this.brokerNameSnapshot = const Value.absent(),
     this.qualityId = const Value.absent(),
     this.qualitySnapshotJson = const Value.absent(),
+    this.declaration = const Value.absent(),
     this.remarks = const Value.absent(),
     this.totalTaka = const Value.absent(),
     this.totalMetresHundredths = const Value.absent(),
@@ -9706,6 +9748,7 @@ class ChallansCompanion extends UpdateCompanion<ChallanRow> {
     this.brokerNameSnapshot = const Value.absent(),
     this.qualityId = const Value.absent(),
     required String qualitySnapshotJson,
+    this.declaration = const Value.absent(),
     this.remarks = const Value.absent(),
     required int totalTaka,
     required int totalMetresHundredths,
@@ -9743,6 +9786,7 @@ class ChallansCompanion extends UpdateCompanion<ChallanRow> {
     Expression<String>? brokerNameSnapshot,
     Expression<int>? qualityId,
     Expression<String>? qualitySnapshotJson,
+    Expression<String>? declaration,
     Expression<String>? remarks,
     Expression<int>? totalTaka,
     Expression<int>? totalMetresHundredths,
@@ -9772,6 +9816,7 @@ class ChallansCompanion extends UpdateCompanion<ChallanRow> {
       if (qualityId != null) 'quality_id': qualityId,
       if (qualitySnapshotJson != null)
         'quality_snapshot_json': qualitySnapshotJson,
+      if (declaration != null) 'declaration': declaration,
       if (remarks != null) 'remarks': remarks,
       if (totalTaka != null) 'total_taka': totalTaka,
       if (totalMetresHundredths != null)
@@ -9799,6 +9844,7 @@ class ChallansCompanion extends UpdateCompanion<ChallanRow> {
     Value<String?>? brokerNameSnapshot,
     Value<int?>? qualityId,
     Value<String>? qualitySnapshotJson,
+    Value<String>? declaration,
     Value<String?>? remarks,
     Value<int>? totalTaka,
     Value<int>? totalMetresHundredths,
@@ -9824,6 +9870,7 @@ class ChallansCompanion extends UpdateCompanion<ChallanRow> {
       brokerNameSnapshot: brokerNameSnapshot ?? this.brokerNameSnapshot,
       qualityId: qualityId ?? this.qualityId,
       qualitySnapshotJson: qualitySnapshotJson ?? this.qualitySnapshotJson,
+      declaration: declaration ?? this.declaration,
       remarks: remarks ?? this.remarks,
       totalTaka: totalTaka ?? this.totalTaka,
       totalMetresHundredths:
@@ -9893,6 +9940,9 @@ class ChallansCompanion extends UpdateCompanion<ChallanRow> {
         qualitySnapshotJson.value,
       );
     }
+    if (declaration.present) {
+      map['declaration'] = Variable<String>(declaration.value);
+    }
     if (remarks.present) {
       map['remarks'] = Variable<String>(remarks.value);
     }
@@ -9935,6 +9985,7 @@ class ChallansCompanion extends UpdateCompanion<ChallanRow> {
           ..write('brokerNameSnapshot: $brokerNameSnapshot, ')
           ..write('qualityId: $qualityId, ')
           ..write('qualitySnapshotJson: $qualitySnapshotJson, ')
+          ..write('declaration: $declaration, ')
           ..write('remarks: $remarks, ')
           ..write('totalTaka: $totalTaka, ')
           ..write('totalMetresHundredths: $totalMetresHundredths, ')
@@ -19431,6 +19482,7 @@ typedef $$ChallansTableCreateCompanionBuilder =
       Value<String?> brokerNameSnapshot,
       Value<int?> qualityId,
       required String qualitySnapshotJson,
+      Value<String> declaration,
       Value<String?> remarks,
       required int totalTaka,
       required int totalMetresHundredths,
@@ -19456,6 +19508,7 @@ typedef $$ChallansTableUpdateCompanionBuilder =
       Value<String?> brokerNameSnapshot,
       Value<int?> qualityId,
       Value<String> qualitySnapshotJson,
+      Value<String> declaration,
       Value<String?> remarks,
       Value<int> totalTaka,
       Value<int> totalMetresHundredths,
@@ -19674,6 +19727,11 @@ class $$ChallansTableFilterComposer
 
   ColumnFilters<String> get qualitySnapshotJson => $composableBuilder(
     column: $table.qualitySnapshotJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get declaration => $composableBuilder(
+    column: $table.declaration,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -19951,6 +20009,11 @@ class $$ChallansTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get declaration => $composableBuilder(
+    column: $table.declaration,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get remarks => $composableBuilder(
     column: $table.remarks,
     builder: (column) => ColumnOrderings(column),
@@ -20118,6 +20181,11 @@ class $$ChallansTableAnnotationComposer
 
   GeneratedColumn<String> get qualitySnapshotJson => $composableBuilder(
     column: $table.qualitySnapshotJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get declaration => $composableBuilder(
+    column: $table.declaration,
     builder: (column) => column,
   );
 
@@ -20366,6 +20434,7 @@ class $$ChallansTableTableManager
                 Value<String?> brokerNameSnapshot = const Value.absent(),
                 Value<int?> qualityId = const Value.absent(),
                 Value<String> qualitySnapshotJson = const Value.absent(),
+                Value<String> declaration = const Value.absent(),
                 Value<String?> remarks = const Value.absent(),
                 Value<int> totalTaka = const Value.absent(),
                 Value<int> totalMetresHundredths = const Value.absent(),
@@ -20389,6 +20458,7 @@ class $$ChallansTableTableManager
                 brokerNameSnapshot: brokerNameSnapshot,
                 qualityId: qualityId,
                 qualitySnapshotJson: qualitySnapshotJson,
+                declaration: declaration,
                 remarks: remarks,
                 totalTaka: totalTaka,
                 totalMetresHundredths: totalMetresHundredths,
@@ -20414,6 +20484,7 @@ class $$ChallansTableTableManager
                 Value<String?> brokerNameSnapshot = const Value.absent(),
                 Value<int?> qualityId = const Value.absent(),
                 required String qualitySnapshotJson,
+                Value<String> declaration = const Value.absent(),
                 Value<String?> remarks = const Value.absent(),
                 required int totalTaka,
                 required int totalMetresHundredths,
@@ -20437,6 +20508,7 @@ class $$ChallansTableTableManager
                 brokerNameSnapshot: brokerNameSnapshot,
                 qualityId: qualityId,
                 qualitySnapshotJson: qualitySnapshotJson,
+                declaration: declaration,
                 remarks: remarks,
                 totalTaka: totalTaka,
                 totalMetresHundredths: totalMetresHundredths,

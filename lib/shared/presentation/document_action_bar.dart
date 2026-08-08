@@ -10,6 +10,7 @@ class DocumentActionBar extends StatelessWidget {
     required this.onEditDone,
     required this.onSave,
     required this.onPrint,
+    this.showEditControl = true,
     this.printing = false,
     this.trailingActionLabel,
     this.onTrailingAction,
@@ -24,6 +25,7 @@ class DocumentActionBar extends StatelessWidget {
   final VoidCallback? onEditDone;
   final VoidCallback? onSave;
   final VoidCallback? onPrint;
+  final bool showEditControl;
   final bool printing;
   final String? trailingActionLabel;
   final VoidCallback? onTrailingAction;
@@ -76,8 +78,10 @@ class DocumentActionBar extends StatelessWidget {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Align(alignment: Alignment.centerLeft, child: editDone),
-                      const SizedBox(height: 10),
+                      if (showEditControl) ...[
+                        Align(alignment: Alignment.centerLeft, child: editDone),
+                        const SizedBox(height: 10),
+                      ],
                       Wrap(
                         alignment: WrapAlignment.end,
                         spacing: 10,
@@ -90,7 +94,7 @@ class DocumentActionBar extends StatelessWidget {
                 }
                 return Row(
                   children: [
-                    editDone,
+                    if (showEditControl) editDone,
                     const Spacer(),
                     for (
                       var index = 0;
@@ -185,6 +189,39 @@ class DocumentActionBar extends StatelessWidget {
             )
           : const Icon(Icons.receipt_long_outlined),
       label: Text(trailingActionLabel!),
+    );
+  }
+}
+
+/// Contextual document mode control. Persistence remains in
+/// [DocumentActionBar], so Done can never be mistaken for Save.
+class DocumentEditFab extends StatelessWidget {
+  const DocumentEditFab({
+    required this.editing,
+    required this.onPressed,
+    super.key,
+  });
+
+  final bool editing;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: editing ? 'Done editing (Ctrl+E)' : 'Edit (Ctrl+E)',
+      child: FloatingActionButton.extended(
+        key: Key(editing ? 'document-done-action' : 'document-edit-action'),
+        heroTag: null,
+        onPressed: onPressed,
+        icon: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 120),
+          child: Icon(
+            editing ? Icons.done_outlined : Icons.edit_outlined,
+            key: ValueKey(editing),
+          ),
+        ),
+        label: Text(editing ? 'Done' : 'Edit'),
+      ),
     );
   }
 }

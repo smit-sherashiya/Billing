@@ -210,6 +210,7 @@ class PreviewSampleData {
         date: DateTime.utc(2026, 8, 1),
         takaCount: 8,
         remarks: 'Fold and pack in waterproof wrapping.',
+        currentPdfPath: 'preview://challans/42.pdf',
       ),
       _challan(
         id: 2,
@@ -234,6 +235,28 @@ class PreviewSampleData {
         remarks: 'Cancelled preview sample.',
         cancellationReason: 'Duplicate order entered for preview.',
       ),
+      _challan(
+        id: 4,
+        number: 45,
+        party: partyList[1],
+        quality: qualityList[0],
+        status: ChallanStatus.billPending,
+        revision: 1,
+        date: DateTime.utc(2026, 8, 7),
+        takaCount: 1,
+        remarks: null,
+      ),
+      _challan(
+        id: 5,
+        number: 46,
+        party: partyList[0],
+        quality: qualityList[1],
+        status: ChallanStatus.billPending,
+        revision: 1,
+        date: DateTime.utc(2026, 8, 8),
+        takaCount: 48,
+        remarks: 'Maximum-row keyboard entry preview.',
+      ),
     ];
   }
 
@@ -248,6 +271,7 @@ class PreviewSampleData {
     required int takaCount,
     required String? remarks,
     String? cancellationReason,
+    String? currentPdfPath,
   }) => Challan(
     id: id,
     financialYear: '2026-27',
@@ -266,6 +290,7 @@ class PreviewSampleData {
     takaEntries: takaEntries(takaCount),
     remarks: remarks,
     cancellationReason: cancellationReason,
+    currentPdfPath: currentPdfPath,
     createdAt: date,
     updatedAt: date.add(Duration(hours: revision)),
   );

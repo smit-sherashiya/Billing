@@ -11,6 +11,7 @@ import '../../../app/providers.dart';
 import '../../../core/models/active_status_filter.dart';
 import '../../../core/services/document_pdf_storage_service.dart';
 import '../../../shared/presentation/desktop_shell.dart';
+import '../../../shared/presentation/design_system/design_system.dart';
 import '../../../shared/presentation/document_action_bar.dart';
 import '../../../shared/presentation/unsaved_changes_guard.dart';
 import '../../bills/domain/bill.dart';
@@ -35,6 +36,7 @@ class ChallanEditorScreen extends ConsumerStatefulWidget {
 }
 
 class _ChallanEditorScreenState extends ConsumerState<ChallanEditorScreen> {
+  final _declaration = TextEditingController(text: defaultChallanDeclaration);
   final _remarks = TextEditingController();
   final _rows = <_TakaRowController>[];
   late final String _saveToken;
@@ -63,12 +65,16 @@ class _ChallanEditorScreenState extends ConsumerState<ChallanEditorScreen> {
     super.initState();
     _saveToken =
         '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 32)}';
+    _declaration.addListener(_markDirty);
     _remarks.addListener(_markDirty);
     _load();
   }
 
   @override
   void dispose() {
+    _declaration
+      ..removeListener(_markDirty)
+      ..dispose();
     _remarks
       ..removeListener(_markDirty)
       ..dispose();
@@ -104,6 +110,7 @@ class _ChallanEditorScreenState extends ConsumerState<ChallanEditorScreen> {
         _partyId = existing.partyId;
         _brokerId = existing.broker.brokerId ?? 0;
         _qualityId = existing.quality.qualityId;
+        _declaration.text = existing.declaration;
         _remarks.text = existing.remarks ?? '';
         if (_partyId != null &&
             !_parties.any((party) => party.id == _partyId)) {
@@ -292,6 +299,7 @@ class _ChallanEditorScreenState extends ConsumerState<ChallanEditorScreen> {
           : BrokerSnapshot.fromBroker(broker),
       quality: QualitySnapshot.fromQuality(quality!),
       takaEntries: entries,
+      declaration: _declaration.text,
       remarks: _remarks.text,
     );
     final validation = ref
@@ -528,9 +536,13 @@ class _ChallanEditorScreenState extends ConsumerState<ChallanEditorScreen> {
         title: _existing != null ? 'Challan' : 'Create Challan',
         onBeforeNavigate: _confirmNavigation,
         child: _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? const SpeedyLoadingState(message: 'Loading Challan\u2026')
             : _loadError != null
-            ? Center(child: Text('Challan form unavailable: $_loadError'))
+            ? SpeedyErrorState(
+                title: 'Challan form unavailable',
+                message: '$_loadError',
+                actionLabel: null,
+              )
             : CallbackShortcuts(
                 bindings: {
                   const SingleActivator(
@@ -582,200 +594,90 @@ class _ChallanEditorScreenState extends ConsumerState<ChallanEditorScreen> {
     return Column(
       children: [
         Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1180),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: SingleChildScrollView(
+                  child: SpeedyResponsiveContainer(
+                    maxWidth: SpeedyLayout.contentWidth,
+                    padding: const EdgeInsets.fromLTRB(
+                      SpeedySpacing.lg,
+                      SpeedySpacing.lg,
+                      SpeedySpacing.lg,
+                      96,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(
-                          child: Text(
-                            _existing != null
-                                ? 'Challan ${_existing!.documentNumber}'
-                                : 'New Delivery Challan',
-                            style: Theme.of(context).textTheme.headlineLarge,
+                        SpeedyPageHeader(
+                          title: _existing != null
+                              ? 'Challan ${_existing!.documentNumber}'
+                              : 'New Challan',
+                          subtitle: _existing == null
+                              ? 'FY $financialYear \u00b7 Number assigned on Save'
+                              : 'FY $financialYear \u00b7 ${_existing!.party.partyName}',
+                          actions: [_statusChip()],
+                        ),
+                        const SizedBox(height: SpeedySpacing.lg),
+                        SurfacePanel(
+                          child: LayoutBuilder(
+                            builder: (context, constraints) =>
+                                _documentFields(constraints.maxWidth),
                           ),
                         ),
-                        if (_existing != null)
-                          Chip(
-                            label: Text(
-                              _editing
-                                  ? 'Editing'
-                                  : _dirty
-                                  ? 'Preview - unsaved'
-                                  : _pdfFailed
-                                  ? 'Saved - PDF required'
-                                  : 'Saved',
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final narrow = constraints.maxWidth < 760;
-                        final fields = [
-                          _readOnlyField(
-                            'Challan number',
-                            _existing == null
-                                ? 'Assigned when saved'
-                                : '${_existing!.documentNumber}',
-                          ),
-                          _readOnlyField('Financial year', financialYear),
-                          InkWell(
-                            onTap: _editing ? _selectDate : null,
-                            child: InputDecorator(
-                              decoration: InputDecoration(
-                                labelText: 'Challan date',
+                        const SizedBox(height: SpeedySpacing.lg),
+                        _takaEntryArea(context),
+                        const SizedBox(height: SpeedySpacing.lg),
+                        SurfacePanel(
+                          child: Column(
+                            children: [
+                              TextField(
+                                controller: _declaration,
                                 enabled: _editing,
-                                suffixIcon: const Icon(
-                                  Icons.calendar_today_outlined,
+                                minLines: 1,
+                                maxLines: 2,
+                                decoration: InputDecoration(
+                                  labelText: 'Declaration',
+                                  hintText: defaultChallanDeclaration,
+                                  errorText: _errors['declaration'],
                                 ),
                               ),
-                              child: Text(
-                                DateFormat('dd MMM yyyy').format(_date),
+                              const SizedBox(height: SpeedySpacing.sm),
+                              TextField(
+                                controller: _remarks,
+                                enabled: _editing,
+                                minLines: 2,
+                                maxLines: 3,
+                                maxLength: ChallanValidationService
+                                    .maximumRemarksLength,
+                                decoration: InputDecoration(
+                                  labelText: 'Challan Remark (optional)',
+                                  hintText: 'Add a Challan-specific note',
+                                  alignLabelWithHint: true,
+                                  errorText: _errors['remarks'],
+                                ),
                               ),
-                            ),
-                          ),
-                        ];
-                        return narrow
-                            ? Column(
-                                children: [
-                                  for (final field in fields) ...[
-                                    field,
-                                    const SizedBox(height: 12),
-                                  ],
-                                ],
-                              )
-                            : Row(
-                                children: [
-                                  for (
-                                    var index = 0;
-                                    index < fields.length;
-                                    index++
-                                  ) ...[
-                                    Expanded(child: fields[index]),
-                                    if (index < fields.length - 1)
-                                      const SizedBox(width: 12),
-                                  ],
-                                ],
-                              );
-                      },
-                    ),
-                    const SizedBox(height: 14),
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final narrow = constraints.maxWidth < 760;
-                        final selectors = [
-                          _partySelector(constraints.maxWidth),
-                          _brokerSelector(constraints.maxWidth),
-                          _qualitySelector(constraints.maxWidth),
-                        ];
-                        return narrow
-                            ? Column(
-                                children: [
-                                  for (final selector in selectors) ...[
-                                    selector,
-                                    const SizedBox(height: 12),
-                                  ],
-                                ],
-                              )
-                            : Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  for (
-                                    var index = 0;
-                                    index < selectors.length;
-                                    index++
-                                  ) ...[
-                                    Expanded(child: selectors[index]),
-                                    if (index < selectors.length - 1)
-                                      const SizedBox(width: 12),
-                                  ],
-                                ],
-                              );
-                      },
-                    ),
-                    const SizedBox(height: 14),
-                    TextField(
-                      controller: _remarks,
-                      enabled: _editing,
-                      minLines: 2,
-                      maxLines: 3,
-                      maxLength: ChallanValidationService.maximumRemarksLength,
-                      decoration: InputDecoration(
-                        labelText: 'Challan Remark',
-                        alignLabelWithHint: true,
-                        errorText: _errors['remarks'],
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Taka Entries',
-                            style: Theme.of(context).textTheme.titleLarge,
+                            ],
                           ),
                         ),
-                        Text(
-                          '${_rows.length}/${ChallanValidationService.maximumTakaEntries}',
-                        ),
-                        const SizedBox(width: 12),
-                        OutlinedButton.icon(
-                          onPressed:
-                              !_editing ||
-                                  _rows.length >=
-                                      ChallanValidationService
-                                          .maximumTakaEntries
-                              ? null
-                              : _addRow,
-                          icon: const Icon(Icons.add),
-                          label: const Text('Add Row'),
-                        ),
+                        if (_existing != null && _latestPdfPath != null) ...[
+                          const SizedBox(height: SpeedySpacing.md),
+                          _pdfPathPanel(context),
+                        ],
                       ],
                     ),
-                    if (_errors['takaEntries'] != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Text(
-                          _errors['takaEntries']!,
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                          ),
-                        ),
-                      ),
-                    const SizedBox(height: 8),
-                    for (var index = 0; index < _rows.length; index++)
-                      _takaRow(context, index),
-                    const Divider(height: 28),
-                    Wrap(
-                      alignment: WrapAlignment.end,
-                      spacing: 24,
-                      runSpacing: 8,
-                      children: [
-                        Text(
-                          'Total Taka: ${_rows.length}',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        Text(
-                          'Total Metres: ${_formatHundredths(_validTotalHundredths)}',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                      ],
-                    ),
-                    if (_existing != null && _latestPdfPath != null) ...[
-                      const SizedBox(height: 18),
-                      _pdfPathPanel(context),
-                    ],
-                  ],
+                  ),
                 ),
               ),
-            ),
+              Positioned(
+                right: SpeedySpacing.lg,
+                bottom: SpeedySpacing.md,
+                child: DocumentEditFab(
+                  editing: _editing,
+                  onPressed: _saving ? null : _editOrDone,
+                ),
+              ),
+            ],
           ),
         ),
         DocumentActionBar(
@@ -783,6 +685,7 @@ class _ChallanEditorScreenState extends ConsumerState<ChallanEditorScreen> {
           saveState: _saveState,
           printSemanticLabel: 'Print Challan',
           onEditDone: _saving ? null : _editOrDone,
+          showEditControl: false,
           onSave: _saveState == DocumentSaveState.saved || _saving
               ? null
               : () => _save(),
@@ -799,6 +702,220 @@ class _ChallanEditorScreenState extends ConsumerState<ChallanEditorScreen> {
           onTrailingAction: _openBill,
         ),
       ],
+    );
+  }
+
+  Widget _statusChip() {
+    if (_existing?.status == ChallanStatus.cancelled) {
+      return const SpeedyStatusChip(
+        label: 'Cancelled',
+        kind: SpeedyStatusKind.error,
+      );
+    }
+    if (_editing) {
+      return SpeedyStatusChip(
+        label: _dirty ? 'Editing \u00b7 Unsaved' : 'Editing',
+        kind: SpeedyStatusKind.warning,
+      );
+    }
+    if (_pdfFailed) {
+      return const SpeedyStatusChip(
+        label: 'PDF unavailable',
+        kind: SpeedyStatusKind.error,
+      );
+    }
+    return SpeedyStatusChip(
+      label: _existing == null ? 'Draft' : 'Saved',
+      kind: _existing == null
+          ? SpeedyStatusKind.info
+          : SpeedyStatusKind.success,
+    );
+  }
+
+  Widget _documentFields(double width) {
+    final fields = <Widget>[
+      _partySelector(width),
+      _brokerSelector(width),
+      _qualitySelector(width),
+      InkWell(
+        onTap: _editing ? _selectDate : null,
+        mouseCursor: _editing
+            ? SystemMouseCursors.click
+            : SystemMouseCursors.basic,
+        child: InputDecorator(
+          decoration: InputDecoration(
+            labelText: 'Challan Date',
+            enabled: _editing,
+            suffixIcon: const Icon(Icons.calendar_today_outlined),
+          ),
+          child: Text(DateFormat('dd MMM yyyy').format(_date)),
+        ),
+      ),
+    ];
+    if (width < SpeedyLayout.compactBreakpoint) {
+      return Column(
+        children: [
+          for (final field in fields) ...[
+            field,
+            if (field != fields.last) const SizedBox(height: SpeedySpacing.sm),
+          ],
+        ],
+      );
+    }
+    return Column(
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: fields[0]),
+            const SizedBox(width: SpeedySpacing.sm),
+            Expanded(child: fields[1]),
+          ],
+        ),
+        const SizedBox(height: SpeedySpacing.sm),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: fields[2]),
+            const SizedBox(width: SpeedySpacing.sm),
+            Expanded(child: fields[3]),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _takaEntryArea(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Taka Entries',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: SpeedySpacing.xxs),
+                  Text(
+                    '${_rows.length} / ${ChallanValidationService.maximumTakaEntries} rows',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            OutlinedButton.icon(
+              onPressed:
+                  !_editing ||
+                      _rows.length >=
+                          ChallanValidationService.maximumTakaEntries
+                  ? null
+                  : _addRow,
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Add Row'),
+            ),
+          ],
+        ),
+        if (_errors['takaEntries'] != null) ...[
+          const SizedBox(height: SpeedySpacing.xs),
+          Text(
+            _errors['takaEntries']!,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.error,
+            ),
+          ),
+        ],
+        const SizedBox(height: SpeedySpacing.xs),
+        LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SizedBox(
+              width: max(constraints.maxWidth, 540),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surface,
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
+                  borderRadius: BorderRadius.circular(SpeedyRadii.card),
+                ),
+                child: Column(
+                  children: [
+                    _takaHeader(context),
+                    for (var index = 0; index < _rows.length; index++)
+                      _takaRow(context, index),
+                    _takaTotals(context),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _takaHeader(BuildContext context) {
+    final style = Theme.of(context).textTheme.labelLarge;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(SpeedyRadii.card),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: SpeedySpacing.xs,
+          vertical: SpeedySpacing.xs,
+        ),
+        child: Row(
+          children: [
+            SizedBox(width: 48, child: Text('Row', style: style)),
+            Expanded(child: Text('Taka No.', style: style)),
+            const SizedBox(width: SpeedySpacing.sm),
+            SizedBox(width: 180, child: Text('Metres', style: style)),
+            const SizedBox(width: 44),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _takaTotals(BuildContext context) {
+    final style = Theme.of(
+      context,
+    ).textTheme.titleSmall?.copyWith(fontWeight: SpeedyTypography.semiBold);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        borderRadius: const BorderRadius.vertical(
+          bottom: Radius.circular(SpeedyRadii.card),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: SpeedySpacing.md,
+          vertical: SpeedySpacing.sm,
+        ),
+        child: Wrap(
+          alignment: WrapAlignment.end,
+          spacing: SpeedySpacing.lg,
+          runSpacing: SpeedySpacing.xs,
+          children: [
+            Text('Total Taka  ${_rows.length}', style: style),
+            Text(
+              'Total Metres  ${_formatHundredths(_validTotalHundredths)}',
+              style: style,
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -955,78 +1072,99 @@ class _ChallanEditorScreenState extends ConsumerState<ChallanEditorScreen> {
 
   Widget _takaRow(BuildContext context, int index) {
     final row = _rows[index];
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 42,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 16),
-              child: Text(
-                '${index + 1}.',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-            ),
-          ),
-          Expanded(
-            child: TextField(
-              controller: row.taka,
-              enabled: _editing,
-              focusNode: row.takaFocus,
-              textInputAction: TextInputAction.next,
-              onSubmitted: (_) => row.metresFocus.requestFocus(),
-              decoration: InputDecoration(
-                labelText: 'Taka No.',
-                errorText: _errors['taka.$index'],
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          SizedBox(
-            width: 170,
-            child: TextField(
-              controller: row.metres,
-              enabled: _editing,
-              focusNode: row.metresFocus,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(
-                  RegExp(r'^[0-9]*\.?[0-9]{0,2}$'),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: SpeedySpacing.xs,
+          vertical: SpeedySpacing.xxs,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 48,
+              height: SpeedyLayout.controlHeight,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '${index + 1}',
+                  style: Theme.of(context).textTheme.labelLarge,
                 ),
-              ],
-              textInputAction: index == _rows.length - 1
-                  ? TextInputAction.done
-                  : TextInputAction.next,
-              onSubmitted: (_) {
-                if (index + 1 < _rows.length) {
-                  _rows[index + 1].takaFocus.requestFocus();
-                } else if (_rows.length <
-                    ChallanValidationService.maximumTakaEntries) {
-                  _addRow();
-                  WidgetsBinding.instance.addPostFrameCallback(
-                    (_) => _rows.last.takaFocus.requestFocus(),
-                  );
-                }
-              },
-              decoration: InputDecoration(
-                labelText: 'Metres',
-                errorText: _errors['metres.$index'],
               ),
             ),
-          ),
-          IconButton(
-            tooltip: 'Remove row ${index + 1}',
-            onPressed: !_editing || _rows.length == 1
-                ? null
-                : () => _removeRow(index),
-            icon: const Icon(Icons.remove_circle_outline),
-          ),
-        ],
+            Expanded(
+              child: TextField(
+                key: Key('challan-taka-$index'),
+                controller: row.taka,
+                enabled: _editing,
+                focusNode: row.takaFocus,
+                textInputAction: TextInputAction.next,
+                onSubmitted: (_) => row.metresFocus.requestFocus(),
+                decoration: InputDecoration(
+                  labelText: 'Taka No.',
+                  hintText: 'e.g. 0001',
+                  floatingLabelBehavior: FloatingLabelBehavior.never,
+                  isDense: true,
+                  errorText: _errors['taka.$index'],
+                ),
+              ),
+            ),
+            const SizedBox(width: SpeedySpacing.sm),
+            SizedBox(
+              width: 180,
+              child: TextField(
+                key: Key('challan-metres-$index'),
+                controller: row.metres,
+                enabled: _editing,
+                focusNode: row.metresFocus,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(
+                    RegExp(r'^[0-9]*\.?[0-9]{0,2}$'),
+                  ),
+                ],
+                textInputAction: index == _rows.length - 1
+                    ? TextInputAction.done
+                    : TextInputAction.next,
+                onSubmitted: (_) {
+                  if (index + 1 < _rows.length) {
+                    _rows[index + 1].takaFocus.requestFocus();
+                  } else if (_rows.length <
+                      ChallanValidationService.maximumTakaEntries) {
+                    _addRow();
+                    WidgetsBinding.instance.addPostFrameCallback(
+                      (_) => _rows.last.takaFocus.requestFocus(),
+                    );
+                  }
+                },
+                decoration: InputDecoration(
+                  labelText: 'Metres',
+                  hintText: '0.00',
+                  floatingLabelBehavior: FloatingLabelBehavior.never,
+                  isDense: true,
+                  errorText: _errors['metres.$index'],
+                ),
+              ),
+            ),
+            SizedBox(
+              width: 44,
+              child: IconButton(
+                tooltip: 'Remove row ${index + 1}',
+                onPressed: !_editing || _rows.length == 1
+                    ? null
+                    : () => _removeRow(index),
+                icon: const Icon(Icons.remove_circle_outline),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

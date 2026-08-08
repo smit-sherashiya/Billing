@@ -8,6 +8,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'helpers/challan_test_data.dart';
 
 void main() {
+  test('PDF uses the saved declaration independently from Remark', () async {
+    final bytes = await LocalChallanPdfService().buildPdf(
+      testChallan(
+        takaCount: 1,
+        declaration: 'CUSTOM SAVED DECLARATION',
+        remarks: 'Independent saved remark',
+      ),
+    );
+    final source = latin1.decode(bytes, allowInvalid: true);
+
+    expect(source, contains('[(CUSTOM)]'));
+    expect(source, contains('[(SAVED)]'));
+    expect(source, contains('[(DECLARATION)]'));
+    expect(source, contains('[(Independent)]'));
+    expect(source, contains('[(remark)]'));
+    expect(source, isNot(contains('[(DYEING)]')));
+  });
+
   test('adaptive fixtures remain exactly one A4 page', () async {
     final service = LocalChallanPdfService();
     for (final count in [1, 5, 12, 13, 18, 24, 25, 30, 36, 37, 47, 48]) {

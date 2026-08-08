@@ -201,8 +201,8 @@ void main() {
       );
       expect(
         tester
-            .widget<FilledButton>(
-              find.widgetWithText(FilledButton, 'Create / Open Bill'),
+            .widget<OutlinedButton>(
+              find.widgetWithText(OutlinedButton, 'Create / Open Bill'),
             )
             .onPressed,
         isNull,

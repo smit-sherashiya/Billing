@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dreamt_billing/core/database/app_database.dart';
@@ -21,7 +22,7 @@ import 'helpers/test_data.dart';
 
 void main() {
   test(
-    'schema version 6 creates every Phase 1 through Phase 7 table',
+    'schema version 7 creates every Phase 1 through Phase 7 table',
     () async {
       final database = AppDatabase(NativeDatabase.memory());
       addTearDown(database.close);
@@ -33,7 +34,7 @@ void main() {
           .get();
       final names = rows.map((row) => row.read<String>('name')).toSet();
 
-      expect(database.schemaVersion, 6);
+      expect(database.schemaVersion, 7);
       expect(
         names,
         containsAll({
@@ -59,7 +60,7 @@ void main() {
     },
   );
 
-  test('schema version 6 creates required lookup indexes', () async {
+  test('schema version 7 creates required lookup indexes', () async {
     final database = AppDatabase(NativeDatabase.memory());
     addTearDown(database.close);
     final rows = await database
@@ -257,7 +258,7 @@ void main() {
       final version = await migrated
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 6);
+      expect(version.read<int>('user_version'), 7);
       expect(
         (await migrated.select(migrated.userProfileRevisions).getSingle())
             .displayName,
@@ -356,7 +357,7 @@ void main() {
       final version = await migrated
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 6);
+      expect(version.read<int>('user_version'), 7);
     },
   );
 
@@ -491,12 +492,12 @@ void main() {
       final version = await migrated
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 6);
+      expect(version.read<int>('user_version'), 7);
     },
   );
 
   test(
-    'version 5 to version 6 preserves data and adds signed entitlement fields',
+    'version 5 upgrade preserves data and adds signed entitlement fields',
     () async {
       final temporary = await Directory.systemTemp.createTemp(
         'dreamt_billing_v5_to_v6_',
@@ -566,7 +567,74 @@ void main() {
         (await migrated.select(migrated.qualities).get()).length,
         qualityCountBefore,
       );
-      expect(migrated.schemaVersion, 6);
+      expect(migrated.schemaVersion, 7);
+    },
+  );
+
+  test(
+    'version 6 adds declaration and preserves legacy Challan data and snapshots',
+    () async {
+      final temporary = await Directory.systemTemp.createTemp(
+        'dreamt_billing_v6_to_v7_',
+      );
+      addTearDown(() async {
+        if (await temporary.exists()) {
+          await temporary.delete(recursive: true);
+        }
+      });
+      final file = File('${temporary.path}${Platform.pathSeparator}v6.db');
+      final seed = AppDatabase(NativeDatabase(file));
+      final party = await DriftPartyRepository(seed).add(validParty());
+      final quality = (await DriftQualityRepository(seed).list()).single;
+      final saved = await DriftChallanRepository(seed).create(
+        testChallanDraft(
+          partyId: party.id,
+          qualityId: quality.id,
+          declaration: null,
+          remarks: 'Legacy remark stays independent',
+        ),
+        saveToken: 'legacy-declaration',
+      );
+      final takaBefore = await seed.select(seed.challanTakaLines).get();
+      await seed.close();
+
+      final raw = sqlite.sqlite3.open(file.path);
+      final revisionRows = raw.select(
+        'SELECT id, snapshot_json FROM challan_revisions',
+      );
+      for (final revision in revisionRows) {
+        final snapshot =
+            (jsonDecode(revision['snapshot_json'] as String) as Map)
+                .cast<String, Object?>()
+              ..remove('declaration');
+        raw.execute(
+          'UPDATE challan_revisions SET snapshot_json = ? WHERE id = ?',
+          [jsonEncode(snapshot), revision['id']],
+        );
+      }
+      raw.execute('ALTER TABLE challans DROP COLUMN declaration');
+      raw.execute('PRAGMA user_version = 6');
+      raw.close();
+
+      final migrated = AppDatabase(NativeDatabase(file));
+      addTearDown(migrated.close);
+      final row = await migrated.select(migrated.challans).getSingle();
+      final reloaded = await DriftChallanRepository(migrated).getById(saved.id);
+      final revisions = await migrated.select(migrated.challanRevisions).get();
+      final revisionSnapshot = jsonDecode(revisions.single.snapshotJson);
+
+      expect(migrated.schemaVersion, 7);
+      expect(row.documentNumber, saved.documentNumber);
+      expect(row.remarks, 'Legacy remark stays independent');
+      expect(row.declaration, defaultChallanDeclaration);
+      expect(reloaded!.declaration, defaultChallanDeclaration);
+      expect(reloaded.remarks, 'Legacy remark stays independent');
+      expect(
+        await migrated.select(migrated.challanTakaLines).get(),
+        hasLength(takaBefore.length),
+      );
+      expect(revisionSnapshot['declaration'], defaultChallanDeclaration);
+      expect(revisionSnapshot['remarks'], 'Legacy remark stays independent');
     },
   );
 }

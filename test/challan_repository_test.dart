@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:convert';
 
 import 'package:dreamt_billing/core/database/app_database.dart';
 import 'package:dreamt_billing/features/bills/data/drift_bill_repository.dart';
@@ -39,6 +40,8 @@ void main() {
     int takaCount = 2,
     String partyName = 'Aarav Textiles',
     String qualityName = 'MOSS MELO JEQARD BORDAR',
+    String? declaration,
+    String? remarks = 'Handle with care',
   }) {
     return testChallanDraft(
       partyId: partyId,
@@ -47,6 +50,8 @@ void main() {
       takaCount: takaCount,
       partyName: partyName,
       qualityName: qualityName,
+      declaration: declaration,
+      remarks: remarks,
     );
   }
 
@@ -123,6 +128,45 @@ void main() {
       expect(edited.totalTaka, 3);
       expect(next.documentNumber, 2);
       expect(await repository.listRevisions(original.id), hasLength(2));
+    },
+  );
+
+  test(
+    'declaration defaults, persists independently, and remains historical',
+    () async {
+      final original = await repository.create(
+        draft(remarks: null),
+        saveToken: 'declaration-original',
+      );
+      expect(original.declaration, defaultChallanDeclaration);
+      expect(original.remarks, isNull);
+
+      final edited = await repository.update(
+        original.id,
+        draft(
+          declaration: 'CUSTOM CHALLAN DECLARATION',
+          remarks: 'Independent remark',
+        ),
+      );
+      expect(edited.declaration, 'CUSTOM CHALLAN DECLARATION');
+      expect(edited.remarks, 'Independent remark');
+
+      final revisions = await repository.listRevisions(original.id);
+      final current = jsonDecode(revisions.first.snapshotJson);
+      final old = jsonDecode(revisions.last.snapshotJson);
+      expect(current['declaration'], 'CUSTOM CHALLAN DECLARATION');
+      expect(current['remarks'], 'Independent remark');
+      expect(old['declaration'], defaultChallanDeclaration);
+      expect(old['remarks'], isNull);
+
+      await repository.create(
+        draft(declaration: 'A DIFFERENT NEW-DOCUMENT DEFAULT'),
+        saveToken: 'declaration-new-default',
+      );
+      expect(
+        (await repository.getById(original.id))!.declaration,
+        'CUSTOM CHALLAN DECLARATION',
+      );
     },
   );
 

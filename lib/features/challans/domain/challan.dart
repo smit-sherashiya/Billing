@@ -5,6 +5,8 @@ import '../../business_profile/domain/business_profile.dart';
 import '../../party_master/domain/party.dart';
 import '../../quality_master/domain/quality.dart';
 
+const String defaultChallanDeclaration = 'NO DYEING GUARANTEE';
+
 enum ChallanStatus {
   billPending('bill_pending', 'Bill Pending'),
   billed('billed', 'Billed'),
@@ -455,6 +457,7 @@ class ChallanDraft {
     required this.broker,
     required this.quality,
     required this.takaEntries,
+    this.declaration,
     this.remarks,
   });
 
@@ -466,6 +469,7 @@ class ChallanDraft {
   final BrokerSnapshot broker;
   final QualitySnapshot quality;
   final List<ChallanTakaEntry> takaEntries;
+  final String? declaration;
   final String? remarks;
 
   int get totalMetresHundredths =>
@@ -488,6 +492,7 @@ class Challan {
     required this.takaEntries,
     required this.createdAt,
     required this.updatedAt,
+    this.declaration = defaultChallanDeclaration,
     this.remarks,
     this.cancellationReason,
     this.currentPdfPath,
@@ -505,6 +510,7 @@ class Challan {
   final BrokerSnapshot broker;
   final QualitySnapshot quality;
   final List<ChallanTakaEntry> takaEntries;
+  final String declaration;
   final String? remarks;
   final String? cancellationReason;
   final DateTime createdAt;
@@ -533,6 +539,7 @@ class Challan {
     'brokerName': broker.brokerName,
     'quality': quality.toJson(),
     'takaEntries': takaEntries.map((entry) => entry.toJson()).toList(),
+    'declaration': declaration,
     'remarks': remarks,
     'cancellationReason': cancellationReason,
     'createdAt': createdAt.toUtc().toIso8601String(),
