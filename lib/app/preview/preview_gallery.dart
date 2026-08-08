@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../shared/presentation/design_system/design_system.dart';
+
+export 'preview_component_gallery.dart';
+
 class PreviewDestination {
   const PreviewDestination({
     required this.title,
@@ -96,8 +100,7 @@ const previewDestinations = [
   ),
   PreviewDestination(
     title: 'Component Gallery',
-    subtitle:
-        'Normal, interactive, disabled, loading, empty, and error states.',
+    subtitle: 'Tokens, shared primitives, interactions, and feedback states.',
     path: '/components',
     icon: Icons.widgets_outlined,
   ),
@@ -113,73 +116,62 @@ class PreviewHome extends StatelessWidget {
         title: const Text('SpeedyBill UI Preview'),
         actions: const [
           Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16),
+            padding: EdgeInsets.symmetric(horizontal: SpeedySpacing.md),
             child: Center(child: Chip(label: Text('DEBUG ONLY'))),
           ),
         ],
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1120),
-          child: ListView(
-            padding: const EdgeInsets.all(24),
-            children: [
-              Text(
-                'Preview Home / Component Gallery',
-                style: Theme.of(context).textTheme.headlineLarge,
+      body: SpeedyResponsiveContainer(
+        child: ListView(
+          children: [
+            const SpeedyPageHeader(
+              title: 'Preview Home / Component Gallery',
+              subtitle:
+                  'All destinations use preview-only in-memory providers. No '
+                  'production database, licence server, backup, restore, or '
+                  'startup gate is constructed.',
+            ),
+            const SizedBox(height: SpeedySpacing.lg),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 360,
+                mainAxisExtent: 152,
+                crossAxisSpacing: SpeedySpacing.md,
+                mainAxisSpacing: SpeedySpacing.md,
               ),
-              const SizedBox(height: 8),
-              Text(
-                'All destinations use preview-only in-memory providers. '
-                'No production database, licence server, backup, restore, or '
-                'startup gate is constructed.',
-                style: Theme.of(context).textTheme.bodyLarge,
-              ),
-              const SizedBox(height: 24),
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 360,
-                  mainAxisExtent: 152,
-                  crossAxisSpacing: 16,
-                  mainAxisSpacing: 16,
-                ),
-                itemCount: previewDestinations.length,
-                itemBuilder: (context, index) {
-                  final item = previewDestinations[index];
-                  return Card(
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      key: Key('preview-destination-${item.path}'),
-                      onTap: () => context.go(item.path),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Icon(item.icon),
-                            const SizedBox(height: 12),
-                            Text(
-                              item.title,
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            const SizedBox(height: 6),
-                            Expanded(
-                              child: Text(
-                                item.subtitle,
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                            ),
-                          ],
+              itemCount: previewDestinations.length,
+              itemBuilder: (context, index) {
+                final item = previewDestinations[index];
+                return SpeedyCard(
+                  semanticLabel: item.title,
+                  onTap: () => context.go(item.path),
+                  child: KeyedSubtree(
+                    key: Key('preview-destination-${item.path}'),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(item.icon),
+                        const SizedBox(height: SpeedySpacing.sm),
+                        Text(
+                          item.title,
+                          style: Theme.of(context).textTheme.titleMedium,
                         ),
-                      ),
+                        const SizedBox(height: SpeedySpacing.xs),
+                        Expanded(
+                          child: Text(
+                            item.subtitle,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
+                      ],
                     ),
-                  );
-                },
-              ),
-            ],
-          ),
+                  ),
+                );
+              },
+            ),
+          ],
         ),
       ),
     );
@@ -200,10 +192,10 @@ class PreviewRouteFrame extends StatelessWidget {
           child: SafeArea(
             bottom: false,
             child: SizedBox(
-              height: 36,
+              height: SpeedyLayout.compactControlHeight,
               child: Row(
                 children: [
-                  const SizedBox(width: 8),
+                  const SizedBox(width: SpeedySpacing.xs),
                   TextButton.icon(
                     key: const Key('preview-home-action'),
                     onPressed: () => context.go('/preview'),
@@ -222,7 +214,7 @@ class PreviewRouteFrame extends StatelessWidget {
                       color: Theme.of(context).colorScheme.onInverseSurface,
                     ),
                   ),
-                  const SizedBox(width: 16),
+                  const SizedBox(width: SpeedySpacing.md),
                 ],
               ),
             ),
@@ -230,153 +222,6 @@ class PreviewRouteFrame extends StatelessWidget {
         ),
         Expanded(child: child),
       ],
-    );
-  }
-}
-
-class PreviewComponentGallery extends StatelessWidget {
-  const PreviewComponentGallery({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: ListView(
-        padding: const EdgeInsets.all(24),
-        children: [
-          Text(
-            'Shared Component States',
-            style: Theme.of(context).textTheme.headlineLarge,
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'These controls expose interaction and feedback states for future '
-            'redesign work; production feature screens are not restyled here.',
-          ),
-          const SizedBox(height: 24),
-          Wrap(
-            spacing: 16,
-            runSpacing: 16,
-            children: [
-              _StateCard(
-                title: 'Normal',
-                child: FilledButton(
-                  onPressed: () {},
-                  child: const Text('Primary action'),
-                ),
-              ),
-              _StateCard(
-                title: 'Hover / focus',
-                child: OutlinedButton(
-                  autofocus: true,
-                  onPressed: () {},
-                  child: const Text('Use pointer or Tab'),
-                ),
-              ),
-              const _StateCard(
-                title: 'Disabled',
-                child: FilledButton(
-                  onPressed: null,
-                  child: Text('Unavailable'),
-                ),
-              ),
-              const _StateCard(
-                title: 'Loading',
-                width: 320,
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                    SizedBox(width: 12),
-                    Expanded(child: Text('Loading records…')),
-                  ],
-                ),
-              ),
-              const _StateCard(
-                title: 'Empty',
-                child: Text('No matching records. Adjust the filters.'),
-              ),
-              const _StateCard(
-                title: 'Validation error',
-                width: 320,
-                child: TextField(
-                  decoration: InputDecoration(
-                    labelText: 'Party name',
-                    errorText: 'Party name is required.',
-                  ),
-                ),
-              ),
-              _StateCard(
-                title: 'PDF failed / unavailable',
-                width: 320,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'PDF Failed',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    const Text('Business data is safe. Printing is disabled.'),
-                    const SizedBox(height: 12),
-                    OutlinedButton(
-                      onPressed: () {},
-                      child: const Text('Retry PDF'),
-                    ),
-                  ],
-                ),
-              ),
-              _StateCard(
-                title: 'Saved success',
-                child: FilledButton.icon(
-                  onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Challan #42 saved')),
-                  ),
-                  icon: const Icon(Icons.check),
-                  label: const Text('Show success'),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StateCard extends StatelessWidget {
-  const _StateCard({
-    required this.title,
-    required this.child,
-    this.width = 260,
-  });
-
-  final String title;
-  final Widget child;
-  final double width;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: width,
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: 16),
-              child,
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
@@ -396,20 +241,20 @@ class PreviewUnavailableScreen extends StatelessWidget {
     return Scaffold(
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
-          child: Card(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.block_outlined, size: 40),
-                  const SizedBox(height: 16),
-                  Text(title, style: Theme.of(context).textTheme.headlineSmall),
-                  const SizedBox(height: 8),
-                  Text(reason, textAlign: TextAlign.center),
-                ],
-              ),
+          constraints: const BoxConstraints(
+            maxWidth: SpeedyLayout.readableContentWidth,
+          ),
+          child: SpeedyCard(
+            padding: const EdgeInsets.all(SpeedySpacing.lg),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.block_outlined, size: 40),
+                const SizedBox(height: SpeedySpacing.md),
+                Text(title, style: Theme.of(context).textTheme.headlineSmall),
+                const SizedBox(height: SpeedySpacing.xs),
+                Text(reason, textAlign: TextAlign.center),
+              ],
             ),
           ),
         ),

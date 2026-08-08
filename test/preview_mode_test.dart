@@ -89,7 +89,11 @@ void main() {
     await tester.pumpWidget(const SpeedyBillPreview());
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('preview-destination-/parties')));
+    final partyDestination = find.ancestor(
+      of: find.byKey(const Key('preview-destination-/parties')),
+      matching: find.byType(InkWell),
+    );
+    await tester.tap(partyDestination);
     await tester.pumpAndSettle();
 
     expect(find.text('Party Master'), findsWidgets);
@@ -134,17 +138,32 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
 
     for (final state in [
+      'Typography hierarchy',
+      'Spacing and surfaces',
+      'Buttons and interaction states',
       'Normal',
-      'Hover / focus',
+      'Hover',
+      'Focus',
       'Disabled',
+      'Input normal',
+      'Input focus',
+      'Input error',
+      'Input disabled',
+      'Semantic status chips',
       'Loading',
       'Empty',
-      'Validation error',
+      'Validation / error',
       'PDF failed / unavailable',
-      'Saved success',
+      'Success',
     ]) {
       expect(find.text(state), findsOneWidget);
     }
+    expect(find.text('Primary'), findsOneWidget);
+    expect(find.text('Secondary'), findsOneWidget);
+    expect(find.text('Quiet'), findsOneWidget);
+    expect(find.text('Destructive'), findsOneWidget);
+    expect(find.byKey(const Key('gallery-focused-button')), findsOneWidget);
+    expect(find.byKey(const Key('gallery-focused-input')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
