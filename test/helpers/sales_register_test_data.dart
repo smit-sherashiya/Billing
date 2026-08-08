@@ -17,6 +17,7 @@ SalesRegisterRow salesRegisterRow({
   String placeOfSupplyStateCode = '24',
   SalesRegisterBillStatus status = SalesRegisterBillStatus.finalised,
   String? remark = 'Handle with care',
+  bool incompleteCalculation = false,
 }) {
   final calculation = const BillCalculator().calculate(
     totalMetresHundredths: totalMetresHundredths,
@@ -35,12 +36,16 @@ SalesRegisterRow salesRegisterRow({
     totalTaka: totalTaka,
     totalMetresHundredths: totalMetresHundredths,
     unit: unit,
-    ratePaisePerUnit: ratePaisePerUnit,
-    taxableAmountPaise: calculation.taxableAmountPaise,
-    cgstPaise: calculation.cgstPaise,
-    sgstPaise: calculation.sgstPaise,
-    igstPaise: calculation.igstPaise,
-    finalAmountPaise: calculation.finalAmountPaise,
+    ratePaisePerUnit: incompleteCalculation ? null : ratePaisePerUnit,
+    taxableAmountPaise: incompleteCalculation
+        ? null
+        : calculation.taxableAmountPaise,
+    cgstPaise: incompleteCalculation ? null : calculation.cgstPaise,
+    sgstPaise: incompleteCalculation ? null : calculation.sgstPaise,
+    igstPaise: incompleteCalculation ? null : calculation.igstPaise,
+    finalAmountPaise: incompleteCalculation
+        ? null
+        : calculation.finalAmountPaise,
     status: status,
     remark: remark,
     gstRateBasisPoints: gstRateBasisPoints,

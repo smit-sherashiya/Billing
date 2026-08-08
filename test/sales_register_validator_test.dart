@@ -54,4 +54,16 @@ void main() {
 
     expect(result.affectedBillNumbers, [8, 3]);
   });
+
+  test('incomplete authoritative calculations remain blocked', () {
+    final result = validator.validate([
+      salesRegisterRow(billNumber: 18, incompleteCalculation: true),
+    ]);
+
+    expect(result.isValid, isFalse);
+    expect(
+      result.issues.single.reasons,
+      contains('authoritative final calculation is incomplete'),
+    );
+  });
 }

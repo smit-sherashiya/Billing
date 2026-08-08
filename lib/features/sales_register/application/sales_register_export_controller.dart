@@ -1,7 +1,16 @@
 import 'package:flutter/foundation.dart';
 
 import '../domain/sales_register_repository.dart';
+import '../domain/sales_register_validator.dart';
 import 'sales_register_export_service.dart';
+
+enum SalesRegisterExportState {
+  idle,
+  generating,
+  success,
+  validationBlocked,
+  failed,
+}
 
 class SalesRegisterExportController extends ChangeNotifier {
   SalesRegisterExportController({
@@ -18,7 +27,9 @@ class SalesRegisterExportController extends ChangeNotifier {
   int _eligibleCount = 0;
   bool _loading = false;
   bool _exporting = false;
+  SalesRegisterExportState _state = SalesRegisterExportState.idle;
   String? _savedPath;
+  SalesRegisterValidationResult? _validation;
   Object? _error;
 
   List<String> get financialYears => _financialYears;
@@ -26,12 +37,17 @@ class SalesRegisterExportController extends ChangeNotifier {
   int get eligibleCount => _eligibleCount;
   bool get loading => _loading;
   bool get exporting => _exporting;
+  SalesRegisterExportState get state => _state;
   String? get savedPath => _savedPath;
+  SalesRegisterValidationResult? get validation => _validation;
   Object? get error => _error;
 
   Future<void> initialize(String currentFinancialYear) async {
     _loading = true;
     _selectedFinancialYear = currentFinancialYear;
+    _state = SalesRegisterExportState.idle;
+    _savedPath = null;
+    _validation = null;
     _error = null;
     notifyListeners();
     try {
@@ -54,7 +70,9 @@ class SalesRegisterExportController extends ChangeNotifier {
   Future<void> selectFinancialYear(String financialYear) async {
     _selectedFinancialYear = financialYear;
     _loading = true;
+    _state = SalesRegisterExportState.idle;
     _savedPath = null;
+    _validation = null;
     _error = null;
     notifyListeners();
     try {
@@ -72,10 +90,14 @@ class SalesRegisterExportController extends ChangeNotifier {
   }) async {
     final financialYear = _selectedFinancialYear;
     if (financialYear == null || financialYear.isEmpty) {
+      _state = SalesRegisterExportState.validationBlocked;
+      notifyListeners();
       return const SalesRegisterExportResult.empty();
     }
     _exporting = true;
+    _state = SalesRegisterExportState.generating;
     _savedPath = null;
+    _validation = null;
     _error = null;
     notifyListeners();
     try {
@@ -84,13 +106,29 @@ class SalesRegisterExportController extends ChangeNotifier {
         confirmOverwrite: confirmOverwrite,
       );
       _savedPath = result.savedPath;
+      _validation = result.validation;
+      _state = switch (result.outcome) {
+        SalesRegisterExportOutcome.saved => SalesRegisterExportState.success,
+        SalesRegisterExportOutcome.empty ||
+        SalesRegisterExportOutcome.incompatibleTax =>
+          SalesRegisterExportState.validationBlocked,
+        SalesRegisterExportOutcome.cancelled => SalesRegisterExportState.idle,
+      };
       return result;
     } catch (error) {
       _error = error;
+      _state = SalesRegisterExportState.failed;
       rethrow;
     } finally {
       _exporting = false;
       notifyListeners();
+    }
+  }
+
+  Future<void> openFile() async {
+    final path = _savedPath;
+    if (path != null) {
+      await _exportService.openFile(path);
     }
   }
 

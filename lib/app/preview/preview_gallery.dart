@@ -45,6 +45,36 @@ const previewDestinations = [
     icon: Icons.search_off_outlined,
   ),
   PreviewDestination(
+    title: 'Sales Register · Idle',
+    subtitle: 'Ready state for the currently selected viewing FY.',
+    path: '/transactions-export-idle',
+    icon: Icons.download_outlined,
+  ),
+  PreviewDestination(
+    title: 'Sales Register · Generating',
+    subtitle: 'Click Export to inspect the restrained generating state.',
+    path: '/transactions-export-generating',
+    icon: Icons.sync_outlined,
+  ),
+  PreviewDestination(
+    title: 'Sales Register · Success',
+    subtitle: 'Click Export to inspect Open File and Open Folder actions.',
+    path: '/transactions-export-success',
+    icon: Icons.check_circle_outline,
+  ),
+  PreviewDestination(
+    title: 'Sales Register · Blocked',
+    subtitle: 'Click Export to inspect fixed-GST validation feedback.',
+    path: '/transactions-export-blocked',
+    icon: Icons.block_outlined,
+  ),
+  PreviewDestination(
+    title: 'Sales Register · Failed',
+    subtitle: 'Click Export to inspect persistent failure feedback.',
+    path: '/transactions-export-error',
+    icon: Icons.error_outline,
+  ),
+  PreviewDestination(
     title: 'Party Master',
     subtitle: 'Active and inactive parties backed by in-memory data.',
     path: '/parties',

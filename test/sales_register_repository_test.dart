@@ -123,7 +123,8 @@ void main() {
 
     expect(rows, hasLength(1));
     expect(rows.single.ratePaisePerUnit, 2775);
-    expect(rows.single.remark, 'Latest saved remark');
+    expect(rows.single.remark, isNull);
+    expect((await bills.getById(original.id))!.remark, 'Latest saved remark');
     expect(
       (
         rows.single.billDate.year,

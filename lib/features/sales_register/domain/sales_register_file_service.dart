@@ -7,6 +7,8 @@ abstract interface class SalesRegisterFileService {
 
   Future<void> save(String path, Uint8List bytes, {required bool overwrite});
 
+  Future<void> openFile(String savedFilePath);
+
   Future<void> openFolder(String savedFilePath);
 }
 

@@ -36,20 +36,23 @@ class SalesRegisterExportResult {
 typedef ConfirmSalesRegisterOverwrite = Future<bool> Function(String path);
 
 class SalesRegisterExportService {
-  const SalesRegisterExportService({
+  SalesRegisterExportService({
     required SalesRegisterRepository repository,
     required SalesRegisterValidator validator,
     required SalesRegisterWorkbookService workbookService,
     required SalesRegisterFileService fileService,
+    DateTime Function()? now,
   }) : _repository = repository,
        _validator = validator,
        _workbookService = workbookService,
-       _fileService = fileService;
+       _fileService = fileService,
+       _now = now ?? DateTime.now;
 
   final SalesRegisterRepository _repository;
   final SalesRegisterValidator _validator;
   final SalesRegisterWorkbookService _workbookService;
   final SalesRegisterFileService _fileService;
+  final DateTime Function() _now;
 
   Future<SalesRegisterExportResult> export(
     String financialYear, {
@@ -64,7 +67,7 @@ class SalesRegisterExportService {
       return SalesRegisterExportResult.incompatible(validation);
     }
 
-    final suggestedName = suggestedFileName(financialYear);
+    final suggestedName = suggestedFileName(financialYear, exportDate: _now());
     final path = await _fileService.chooseSavePath(suggestedName);
     if (path == null) {
       return const SalesRegisterExportResult.cancelled();
@@ -82,15 +85,24 @@ class SalesRegisterExportService {
     return SalesRegisterExportResult.saved(path);
   }
 
-  String suggestedFileName(String financialYear) {
+  String suggestedFileName(String financialYear, {DateTime? exportDate}) {
     final sanitized = financialYear
         .trim()
         .replaceAll(RegExp(r'[<>:"/\\|?*]+'), '-')
         .replaceAll(RegExp(r'\s+'), '_')
-        .replaceAll(RegExp(r'-+'), '-');
+        .replaceAll(RegExp(r'-+'), '-')
+        .replaceAll(RegExp(r'^[-_.]+|[-_.]+$'), '');
     final safeYear = sanitized.isEmpty ? 'Unknown_FY' : sanitized;
-    return 'SpeedyBill_Sales_Register_$safeYear.xlsx';
+    final date = exportDate ?? _now();
+    final dateStamp =
+        '${date.year.toString().padLeft(4, '0')}-'
+        '${date.month.toString().padLeft(2, '0')}-'
+        '${date.day.toString().padLeft(2, '0')}';
+    return 'SpeedyBill_Sales_Register_${safeYear}_$dateStamp.xlsx';
   }
+
+  Future<void> openFile(String savedFilePath) =>
+      _fileService.openFile(savedFilePath);
 
   Future<void> openFolder(String savedFilePath) =>
       _fileService.openFolder(savedFilePath);

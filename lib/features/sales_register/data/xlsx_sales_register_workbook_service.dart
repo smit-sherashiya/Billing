@@ -49,7 +49,6 @@ class XlsxSalesRegisterWorkbookService implements SalesRegisterWorkbookService {
         TextCellValue(row.partyGstin ?? ''),
         IntCellValue(row.totalTaka),
         DoubleCellValue(row.totalMetresHundredths / 100),
-        TextCellValue(row.unit),
         DoubleCellValue(_required(row.ratePaisePerUnit, row) / 100),
         DoubleCellValue(_required(row.taxableAmountPaise, row) / 100),
         DoubleCellValue(_required(row.cgstPaise, row) / 100),
@@ -86,7 +85,6 @@ class XlsxSalesRegisterWorkbookService implements SalesRegisterWorkbookService {
       19,
       12,
       14,
-      9,
       16,
       18,
       20,
@@ -123,16 +121,16 @@ class XlsxSalesRegisterWorkbookService implements SalesRegisterWorkbookService {
     final numberFormat = switch (column) {
       2 => const CustomDateTimeNumFormat(formatCode: _dateFormat),
       6 => const CustomNumericNumFormat(formatCode: _decimalFormat),
+      7 ||
       8 ||
       9 ||
       10 ||
-      11 ||
-      12 => const CustomNumericNumFormat(formatCode: _currencyFormat),
+      11 => const CustomNumericNumFormat(formatCode: _currencyFormat),
       _ => NumFormat.standard_0,
     };
     final alignment = switch (column) {
-      0 || 1 || 5 || 6 || 8 || 9 || 10 || 11 || 12 => HorizontalAlign.Right,
-      2 || 7 || 13 => HorizontalAlign.Center,
+      0 || 1 || 5 || 6 || 7 || 8 || 9 || 10 || 11 => HorizontalAlign.Right,
+      2 || 12 => HorizontalAlign.Center,
       _ => HorizontalAlign.Left,
     };
     return CellStyle(
@@ -142,7 +140,7 @@ class XlsxSalesRegisterWorkbookService implements SalesRegisterWorkbookService {
       backgroundColorHex: cancelled ? _color('FFFFF1E8') : ExcelColor.white,
       horizontalAlign: alignment,
       verticalAlign: VerticalAlign.Center,
-      textWrapping: column == 3 || column == 14
+      textWrapping: column == 3 || column == 13
           ? TextWrapping.WrapText
           : TextWrapping.Clip,
       leftBorder: border,
@@ -206,7 +204,7 @@ class XlsxSalesRegisterWorkbookService implements SalesRegisterWorkbookService {
     if (existingFilter.hasMatch(xml)) {
       xml = xml.replaceFirst(
         existingFilter,
-        '<autoFilter ref="A1:O$lastRow"/>',
+        '<autoFilter ref="A1:N$lastRow"/>',
       );
     } else {
       if (!xml.contains('</sheetData>')) {
@@ -214,7 +212,7 @@ class XlsxSalesRegisterWorkbookService implements SalesRegisterWorkbookService {
       }
       xml = xml.replaceFirst(
         '</sheetData>',
-        '</sheetData><autoFilter ref="A1:O$lastRow"/>',
+        '</sheetData><autoFilter ref="A1:N$lastRow"/>',
       );
     }
     archive.add(ArchiveFile.string(file.name, xml));

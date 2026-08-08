@@ -27,8 +27,9 @@ void main() {
         ratePaisePerUnit: 2675,
         status: SalesRegisterBillStatus.cancelled,
         remark:
-            'Cancelled after client confirmation. This long current Bill '
-            'Remark verifies readable wrapping without clipping in the '
+            'Cancelled after client confirmation. This sample Sales Register '
+            'Remark verifies '
+            'readable wrapping without clipping in the '
             'exported yearly Sales Register.',
       ),
     ];
@@ -40,7 +41,7 @@ void main() {
 
     final reopened = Excel.decodeBytes(await file.readAsBytes());
     expect(reopened.tables.keys, ['Sales Register']);
-    expect(reopened['Sales Register'].maxColumns, 15);
+    expect(reopened['Sales Register'].maxColumns, 14);
     expect(reopened['Sales Register'].maxRows, 3);
   });
 }

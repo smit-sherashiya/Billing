@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:dreamt_billing/app/providers.dart';
@@ -95,10 +96,66 @@ void main() {
     await tester.tap(find.byKey(const Key('export-sales-register')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Sales Register export blocked'), findsOneWidget);
+    expect(find.text('Sales Register export blocked'), findsNWidgets(2));
     expect(find.textContaining('Bill ${bill.documentNumber}:'), findsOneWidget);
     expect(find.textContaining('contains IGST'), findsOneWidget);
     expect(fixture.files.chooseCalls, 0);
+    expect(
+      find.byKey(const Key('sales-register-export-blocked')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('generating and success states expose Open File and Folder', (
+    tester,
+  ) async {
+    final fixture = await _fixture();
+    addTearDown(fixture.database.close);
+    await fixture.createFinalBill();
+    fixture.files.saveCompleter = Completer<void>();
+
+    await _pump(tester, fixture);
+    await tester.tap(find.byKey(const Key('export-sales-register')));
+    await tester.pump();
+
+    expect(
+      find.byKey(const Key('sales-register-export-generating')),
+      findsOneWidget,
+    );
+    fixture.files.saveCompleter!.complete();
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('sales-register-export-success')),
+      findsOneWidget,
+    );
+    expect(find.text('Open File'), findsOneWidget);
+    expect(find.text('Open Folder'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('sales-register-open-file')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('sales-register-open-folder')));
+    await tester.pump();
+    expect(fixture.files.openedFilePath, fixture.files.path);
+    expect(fixture.files.openedFolderPath, fixture.files.path);
+  });
+
+  testWidgets('file failure remains visible as failed export state', (
+    tester,
+  ) async {
+    final fixture = await _fixture();
+    addTearDown(fixture.database.close);
+    await fixture.createFinalBill();
+    fixture.files.saveError = StateError('Workbook is locked');
+
+    await _pump(tester, fixture);
+    await tester.tap(find.byKey(const Key('export-sales-register')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('sales-register-export-failed')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Workbook is locked'), findsWidgets);
   });
 }
 
@@ -217,6 +274,10 @@ class _WidgetFileService implements SalesRegisterFileService {
   String? path = r'C:\Exports\register.xlsx';
   int chooseCalls = 0;
   int saveCalls = 0;
+  Object? saveError;
+  Completer<void>? saveCompleter;
+  String? openedFilePath;
+  String? openedFolderPath;
 
   @override
   Future<String?> chooseSavePath(String suggestedFileName) async {
@@ -228,7 +289,14 @@ class _WidgetFileService implements SalesRegisterFileService {
   Future<bool> exists(String path) async => false;
 
   @override
-  Future<void> openFolder(String savedFilePath) async {}
+  Future<void> openFile(String savedFilePath) async {
+    openedFilePath = savedFilePath;
+  }
+
+  @override
+  Future<void> openFolder(String savedFilePath) async {
+    openedFolderPath = savedFilePath;
+  }
 
   @override
   Future<void> save(
@@ -236,6 +304,8 @@ class _WidgetFileService implements SalesRegisterFileService {
     Uint8List bytes, {
     required bool overwrite,
   }) async {
+    if (saveError case final error?) throw error;
+    if (saveCompleter case final completer?) await completer.future;
     saveCalls++;
   }
 }

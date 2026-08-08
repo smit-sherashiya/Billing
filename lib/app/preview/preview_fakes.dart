@@ -1178,9 +1178,51 @@ class PreviewDocumentTransactionRepository
       _all().where((value) => value.challan.id == challanId).firstOrNull;
 }
 
+enum PreviewSalesRegisterMode { success, validationBlocked, failed, slow }
+
 class PreviewSalesRegisterRepository implements SalesRegisterRepository {
+  PreviewSalesRegisterRepository({
+    this.mode = PreviewSalesRegisterMode.success,
+  });
+
+  final PreviewSalesRegisterMode mode;
   String? lastCountFinancialYear;
   String? lastListFinancialYear;
+
+  SalesRegisterRow get _row {
+    final bill = PreviewSampleData.bills.first;
+    final interstate = mode == PreviewSalesRegisterMode.validationBlocked;
+    final placeCode = interstate ? '27' : bill.placeOfSupplyStateCode;
+    final calculation = const BillCalculator().calculate(
+      totalMetresHundredths: bill.totalMetresHundredths,
+      ratePaisePerMetre: bill.rate!.paisePerMetre,
+      gstRateBasisPoints: bill.quality.gstRateBasisPoints,
+      sellerStateCode: bill.company.stateCode,
+      placeOfSupplyStateCode: placeCode,
+    );
+    return SalesRegisterRow(
+      billId: bill.id,
+      financialYear: bill.financialYear,
+      billNumber: bill.documentNumber,
+      billDate: bill.billDate,
+      partyName: bill.party.partyName,
+      partyGstin: bill.party.gstin,
+      totalTaka: bill.totalTaka,
+      totalMetresHundredths: bill.totalMetresHundredths,
+      unit: bill.quality.unit,
+      ratePaisePerUnit: bill.rate!.paisePerMetre,
+      taxableAmountPaise: calculation.taxableAmountPaise,
+      cgstPaise: calculation.cgstPaise,
+      sgstPaise: calculation.sgstPaise,
+      igstPaise: calculation.igstPaise,
+      finalAmountPaise: calculation.finalAmountPaise,
+      status: SalesRegisterBillStatus.finalised,
+      remark: null,
+      gstRateBasisPoints: bill.quality.gstRateBasisPoints,
+      sellerStateCode: bill.company.stateCode,
+      placeOfSupplyStateCode: placeCode,
+    );
+  }
 
   @override
   Future<List<String>> listAvailableFinancialYears() async => [
@@ -1196,15 +1238,29 @@ class PreviewSalesRegisterRepository implements SalesRegisterRepository {
   @override
   Future<List<SalesRegisterRow>> listEligibleBills(String financialYear) async {
     lastListFinancialYear = financialYear;
-    return [];
+    if (mode == PreviewSalesRegisterMode.slow) {
+      await Future<void>.delayed(const Duration(seconds: 5));
+    }
+    if (mode == PreviewSalesRegisterMode.failed) {
+      throw StateError('Preview export failure');
+    }
+    return [_row];
   }
 }
 
 class PreviewSalesRegisterFileService implements SalesRegisterFileService {
+  PreviewSalesRegisterFileService({
+    this.savePath = r'C:\Preview\SpeedyBill_Sales_Register.xlsx',
+  });
+
+  final String? savePath;
+
   @override
-  Future<String?> chooseSavePath(String suggestedFileName) async => null;
+  Future<String?> chooseSavePath(String suggestedFileName) async => savePath;
   @override
   Future<bool> exists(String path) async => false;
+  @override
+  Future<void> openFile(String savedFilePath) async {}
   @override
   Future<void> save(
     String path,

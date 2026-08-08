@@ -11,18 +11,19 @@ import 'helpers/sales_register_test_data.dart';
 void main() {
   const service = XlsxSalesRegisterWorkbookService();
 
-  test('workbook has one exact worksheet and exact 15-column headings', () {
+  test('workbook has one exact worksheet and exact 14-column headings', () {
     final bytes = service.generate([salesRegisterRow()]);
     final excel = Excel.decodeBytes(bytes);
 
     expect(excel.tables.keys, [XlsxSalesRegisterWorkbookService.sheetName]);
     final sheet = excel[XlsxSalesRegisterWorkbookService.sheetName];
-    expect(sheet.maxColumns, 15);
+    expect(sheet.maxColumns, 14);
     expect(
       sheet.rows.first.map((cell) => cell!.value.toString()).toList(),
       salesRegisterHeadings,
     );
     expect(salesRegisterHeadings, isNot(contains('IGST Amount')));
+    expect(salesRegisterHeadings, isNot(contains('Unit')));
     expect(
       salesRegisterHeadings.where(
         (heading) =>
@@ -55,9 +56,9 @@ void main() {
       expect(_value(sheet, 'E2'), isA<TextCellValue>());
       expect(_value(sheet, 'F2'), isA<IntCellValue>());
       expect(_value(sheet, 'G2'), isA<DoubleCellValue>());
+      expect(_value(sheet, 'H2'), isA<DoubleCellValue>());
       expect(_value(sheet, 'I2'), isA<DoubleCellValue>());
-      expect(_value(sheet, 'J2'), isA<DoubleCellValue>());
-      expect(_value(sheet, 'N3').toString(), 'Cancelled');
+      expect(_value(sheet, 'M3').toString(), 'Cancelled');
     },
   );
 
@@ -74,12 +75,12 @@ void main() {
     expect(_value(sheet, 'E2'), isA<TextCellValue>());
     expect(_value(sheet, 'E2').toString(), '24ABCDE1234F1Z5');
     expect((_value(sheet, 'G2') as DoubleCellValue).value, 1234.56);
-    expect((_value(sheet, 'I2') as DoubleCellValue).value, 26.75);
+    expect((_value(sheet, 'H2') as DoubleCellValue).value, 26.75);
     expect(
-      (_value(sheet, 'J2') as DoubleCellValue).value,
+      (_value(sheet, 'I2') as DoubleCellValue).value,
       row.taxableAmountPaise! / 100,
     );
-    expect(_number(_value(sheet, 'M2')), row.finalAmountPaise! / 100);
+    expect(_number(_value(sheet, 'L2')), row.finalAmountPaise! / 100);
   });
 
   test('date and decimal formats, filters and frozen header are present', () {
@@ -96,7 +97,7 @@ void main() {
           .formatCode,
       'dd/mm/yyyy',
     );
-    for (final address in ['G2', 'I2', 'J2', 'K2', 'L2', 'M2']) {
+    for (final address in ['G2', 'H2', 'I2', 'J2', 'K2', 'L2']) {
       expect(
         sheet
             .cell(CellIndex.indexByString(address))
@@ -111,7 +112,7 @@ void main() {
     final worksheetXml = _worksheetXml(archive);
     expect(worksheetXml, contains('ySplit="1"'));
     expect(worksheetXml, contains('state="frozen"'));
-    expect(worksheetXml, contains('<autoFilter ref="A1:O2"/>'));
+    expect(worksheetXml, contains('<autoFilter ref="A1:N2"/>'));
   });
 
   test('cancelled row retains values and has a subtle warning style', () {
@@ -125,8 +126,8 @@ void main() {
     )[XlsxSalesRegisterWorkbookService.sheetName];
 
     expect((_value(sheet, 'G2') as DoubleCellValue).value, 987.65);
-    expect((_value(sheet, 'I2') as DoubleCellValue).value, 31.25);
-    expect(_number(_value(sheet, 'M2')), row.finalAmountPaise! / 100);
+    expect((_value(sheet, 'H2') as DoubleCellValue).value, 31.25);
+    expect(_number(_value(sheet, 'L2')), row.finalAmountPaise! / 100);
     expect(
       sheet.cell(CellIndex.indexByString('A2')).cellStyle!.backgroundColor,
       isNot(ExcelColor.white),

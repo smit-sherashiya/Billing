@@ -110,6 +110,32 @@ GoRouter _buildPreviewRouter(String initialLocation) => GoRouter(
           ),
         ),
         GoRoute(
+          path: '/transactions-export-idle',
+          builder: (context, state) => const _PreviewSalesRegisterRoute(),
+        ),
+        GoRoute(
+          path: '/transactions-export-generating',
+          builder: (context, state) => const _PreviewSalesRegisterRoute(
+            mode: PreviewSalesRegisterMode.slow,
+          ),
+        ),
+        GoRoute(
+          path: '/transactions-export-success',
+          builder: (context, state) => const _PreviewSalesRegisterRoute(),
+        ),
+        GoRoute(
+          path: '/transactions-export-blocked',
+          builder: (context, state) => const _PreviewSalesRegisterRoute(
+            mode: PreviewSalesRegisterMode.validationBlocked,
+          ),
+        ),
+        GoRoute(
+          path: '/transactions-export-error',
+          builder: (context, state) => const _PreviewSalesRegisterRoute(
+            mode: PreviewSalesRegisterMode.failed,
+          ),
+        ),
+        GoRoute(
           path: '/transactions/:challanId',
           builder: (context, state) => TransactionDetailsScreen(
             challanId: int.parse(state.pathParameters['challanId']!),
@@ -375,6 +401,29 @@ class _EmptyPreviewTransactionRepository
     String? financialYear,
     DocumentTransactionStatus? status,
   }) async => const [];
+}
+
+class _PreviewSalesRegisterRoute extends StatelessWidget {
+  const _PreviewSalesRegisterRoute({
+    this.mode = PreviewSalesRegisterMode.success,
+  });
+
+  final PreviewSalesRegisterMode mode;
+
+  @override
+  Widget build(BuildContext context) {
+    return ProviderScope(
+      overrides: [
+        salesRegisterRepositoryProvider.overrideWithValue(
+          PreviewSalesRegisterRepository(mode: mode),
+        ),
+        salesRegisterFileServiceProvider.overrideWithValue(
+          PreviewSalesRegisterFileService(),
+        ),
+      ],
+      child: const YearlyTransactionsScreen(),
+    );
+  }
 }
 
 class _PreviewQualityEditorLauncher extends ConsumerStatefulWidget {

@@ -340,6 +340,12 @@ final salesRegisterExportServiceProvider = Provider<SalesRegisterExportService>(
     workbookService: ref.watch(salesRegisterWorkbookServiceProvider),
     fileService: ref.watch(salesRegisterFileServiceProvider),
   ),
+  dependencies: [
+    salesRegisterRepositoryProvider,
+    salesRegisterValidatorProvider,
+    salesRegisterWorkbookServiceProvider,
+    salesRegisterFileServiceProvider,
+  ],
 );
 
 final salesRegisterExportControllerProvider =
@@ -348,6 +354,10 @@ final salesRegisterExportControllerProvider =
         repository: ref.watch(salesRegisterRepositoryProvider),
         exportService: ref.watch(salesRegisterExportServiceProvider),
       ),
+      dependencies: [
+        salesRegisterRepositoryProvider,
+        salesRegisterExportServiceProvider,
+      ],
     );
 
 final challanApplicationServiceProvider = Provider<ChallanApplicationService>(

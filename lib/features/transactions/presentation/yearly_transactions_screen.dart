@@ -6,6 +6,7 @@ import '../../../app/providers.dart';
 import '../../../shared/presentation/design_system/design_system.dart';
 import '../../../shared/presentation/desktop_shell.dart';
 import '../../bills/domain/bill_calculator.dart';
+import '../../sales_register/application/sales_register_export_controller.dart';
 import '../../sales_register/application/sales_register_export_service.dart';
 import '../domain/document_transaction.dart';
 import 'transaction_row.dart';
@@ -170,6 +171,22 @@ class _YearlyTransactionsScreenState
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
   }
 
+  Future<void> _openExportFile() async {
+    try {
+      await ref.read(salesRegisterExportControllerProvider).openFile();
+    } catch (error) {
+      _message('Could not open the workbook: $error');
+    }
+  }
+
+  Future<void> _openExportFolder() async {
+    try {
+      await ref.read(salesRegisterExportControllerProvider).openFolder();
+    } catch (error) {
+      _message('Could not open the folder: $error');
+    }
+  }
+
   Future<void> _refresh() async {
     setState(_reload);
     await ref
@@ -225,6 +242,7 @@ class _YearlyTransactionsScreenState
                     statusChanged: (value) => setState(() => _status = value),
                     eligibleCount: export.eligibleCount,
                     exportLoading: export.loading || export.exporting,
+                    exportGenerating: export.exporting,
                     onExport:
                         export.loading ||
                             export.exporting ||
@@ -244,21 +262,9 @@ class _YearlyTransactionsScreenState
                     ),
                   ),
                 ],
-                if (export.savedPath != null) ...[
+                if (export.state != SalesRegisterExportState.idle) ...[
                   const SizedBox(height: SpeedySpacing.xs),
-                  SpeedyInlineFeedback(
-                    tone: SpeedyFeedbackTone.success,
-                    title: 'Sales Register saved',
-                    message: export.savedPath!,
-                    actionLabel: 'Open Folder',
-                    onAction: () async {
-                      try {
-                        await export.openFolder();
-                      } catch (error) {
-                        _message('Could not open the folder: $error');
-                      }
-                    },
-                  ),
+                  _exportStatus(export),
                 ],
                 const SizedBox(height: SpeedySpacing.md),
                 Expanded(
@@ -327,6 +333,75 @@ class _YearlyTransactionsScreenState
       ),
     );
   }
+
+  Widget _exportStatus(SalesRegisterExportController export) {
+    switch (export.state) {
+      case SalesRegisterExportState.idle:
+        return const SizedBox.shrink();
+      case SalesRegisterExportState.generating:
+        return const SpeedyInlineFeedback(
+          key: Key('sales-register-export-generating'),
+          tone: SpeedyFeedbackTone.info,
+          title: 'Generating Sales Register',
+          message:
+              'Rebuilding all eligible Finalised and Cancelled Bills for the '
+              'selected viewing FY…',
+        );
+      case SalesRegisterExportState.success:
+        return SurfacePanel(
+          key: const Key('sales-register-export-success'),
+          padding: const EdgeInsets.all(SpeedySpacing.sm),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SpeedyInlineFeedback(
+                tone: SpeedyFeedbackTone.success,
+                title: 'Sales Register saved',
+                message: export.savedPath!,
+              ),
+              const SizedBox(height: SpeedySpacing.xs),
+              Wrap(
+                spacing: SpeedySpacing.xs,
+                runSpacing: SpeedySpacing.xs,
+                children: [
+                  SpeedyButton.secondary(
+                    key: const Key('sales-register-open-file'),
+                    label: 'Open File',
+                    icon: Icons.open_in_new_outlined,
+                    onPressed: _openExportFile,
+                  ),
+                  SpeedyButton.quiet(
+                    key: const Key('sales-register-open-folder'),
+                    label: 'Open Folder',
+                    icon: Icons.folder_open_outlined,
+                    onPressed: _openExportFolder,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      case SalesRegisterExportState.validationBlocked:
+        final issues = export.validation?.issues.length ?? 0;
+        return SpeedyInlineFeedback(
+          key: const Key('sales-register-export-blocked'),
+          tone: SpeedyFeedbackTone.warning,
+          title: 'Sales Register export blocked',
+          message: issues == 0
+              ? 'No eligible Bills are available for $_financialYear.'
+              : '$issues Bill${issues == 1 ? '' : 's'} failed the fixed '
+                    'GST or authoritative-calculation validation. No workbook '
+                    'was created.',
+        );
+      case SalesRegisterExportState.failed:
+        return SpeedyInlineFeedback(
+          key: const Key('sales-register-export-failed'),
+          tone: SpeedyFeedbackTone.error,
+          title: 'Sales Register export failed',
+          message: '${export.error}',
+        );
+    }
+  }
 }
 
 class _TransactionsToolbar extends StatelessWidget {
@@ -340,6 +415,7 @@ class _TransactionsToolbar extends StatelessWidget {
     required this.statusChanged,
     required this.eligibleCount,
     required this.exportLoading,
+    required this.exportGenerating,
     required this.onExport,
     required this.onRefresh,
   });
@@ -353,6 +429,7 @@ class _TransactionsToolbar extends StatelessWidget {
   final ValueChanged<DocumentTransactionStatus?> statusChanged;
   final int eligibleCount;
   final bool exportLoading;
+  final bool exportGenerating;
   final VoidCallback? onExport;
   final VoidCallback onRefresh;
 
@@ -412,7 +489,9 @@ class _TransactionsToolbar extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: SpeedySpacing.xxs),
           child: Text(
             exportLoading
-                ? 'Checking Bills…'
+                ? exportGenerating
+                      ? 'Rebuilding full register…'
+                      : 'Checking Bills…'
                 : '$eligibleCount export eligible',
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
               color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -422,7 +501,11 @@ class _TransactionsToolbar extends StatelessWidget {
       );
       final exportAction = SpeedyButton.secondary(
         key: const Key('export-sales-register'),
-        label: exportLoading ? 'Preparing…' : 'Export Sales Register',
+        label: exportGenerating
+            ? 'Generating…'
+            : exportLoading
+            ? 'Checking…'
+            : 'Export Sales Register',
         icon: Icons.download_outlined,
         onPressed: onExport,
       );

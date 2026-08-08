@@ -81,6 +81,30 @@ class LocalSalesRegisterFileService implements SalesRegisterFileService {
   }
 
   @override
+  Future<void> openFile(String savedFilePath) async {
+    if (!await File(savedFilePath).exists()) {
+      throw FileSystemException(
+        'The exported workbook is no longer available.',
+        savedFilePath,
+      );
+    }
+    if (Platform.isWindows) {
+      await Process.start(savedFilePath, const [], runInShell: true);
+      return;
+    }
+    final executable = Platform.isMacOS ? 'open' : 'xdg-open';
+    final result = await Process.run(executable, [savedFilePath]);
+    if (result.exitCode != 0) {
+      throw ProcessException(
+        executable,
+        [savedFilePath],
+        '${result.stderr}',
+        result.exitCode,
+      );
+    }
+  }
+
+  @override
   Future<void> openFolder(String savedFilePath) async {
     final file = File(savedFilePath);
     if (Platform.isWindows) {

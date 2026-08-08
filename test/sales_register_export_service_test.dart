@@ -27,6 +27,7 @@ void main() {
       validator: const SalesRegisterValidator(),
       workbookService: workbook,
       fileService: files,
+      now: () => DateTime(2026, 8, 8),
     );
   });
 
@@ -101,7 +102,23 @@ void main() {
   test('filename sanitizes financial year for Windows', () {
     expect(
       service.suggestedFileName('2026/27:*'),
-      'SpeedyBill_Sales_Register_2026-27-.xlsx',
+      'SpeedyBill_Sales_Register_2026-27_2026-08-08.xlsx',
+    );
+  });
+
+  test('every export rebuilds the complete selected FY register', () async {
+    repository.rows = [salesRegisterRow()];
+
+    await service.export('2026-27', confirmOverwrite: (_) async => true);
+    await service.export('2026-27', confirmOverwrite: (_) async => true);
+
+    expect(repository.listCalls, 2);
+    expect(repository.lastListedFinancialYear, '2026-27');
+    expect(workbook.generateCalls, 2);
+    expect(files.saveCalls, 2);
+    expect(
+      files.suggestedFileName,
+      'SpeedyBill_Sales_Register_2026-27_2026-08-08.xlsx',
     );
   });
 
@@ -118,6 +135,7 @@ void main() {
       addTearDown(controller.dispose);
 
       await controller.initialize('2026-27');
+      expect(controller.state, SalesRegisterExportState.idle);
       expect(controller.selectedFinancialYear, '2026-27');
       expect(controller.financialYears, ['2026-27', '2025-26']);
       expect(controller.eligibleCount, 2);
@@ -128,7 +146,7 @@ void main() {
     },
   );
 
-  test('successful export exposes saved path and Open Folder action', () async {
+  test('successful export exposes Open File and Open Folder actions', () async {
     repository
       ..rows = [salesRegisterRow()]
       ..counts = {'2026-27': 1};
@@ -141,10 +159,13 @@ void main() {
     await controller.initialize('2026-27');
 
     final result = await controller.export(confirmOverwrite: (_) async => true);
+    await controller.openFile();
     await controller.openFolder();
 
     expect(result.outcome, SalesRegisterExportOutcome.saved);
+    expect(controller.state, SalesRegisterExportState.success);
     expect(controller.savedPath, files.path);
+    expect(files.openedFilePath, files.path);
     expect(files.openedPath, files.path);
   });
 
@@ -170,6 +191,7 @@ void main() {
       expect(controller.savedPath, isNull);
       expect(controller.error, isA<FileSystemException>());
       expect(controller.exporting, isFalse);
+      expect(controller.state, SalesRegisterExportState.failed);
     },
   );
 }
@@ -178,6 +200,8 @@ class _FakeRepository implements SalesRegisterRepository {
   List<SalesRegisterRow> rows = [];
   List<String> years = [];
   Map<String, int> counts = {};
+  int listCalls = 0;
+  String? lastListedFinancialYear;
 
   @override
   Future<int> countEligibleBills(String financialYear) async =>
@@ -187,9 +211,11 @@ class _FakeRepository implements SalesRegisterRepository {
   Future<List<String>> listAvailableFinancialYears() async => years;
 
   @override
-  Future<List<SalesRegisterRow>> listEligibleBills(
-    String financialYear,
-  ) async => rows;
+  Future<List<SalesRegisterRow>> listEligibleBills(String financialYear) async {
+    listCalls++;
+    lastListedFinancialYear = financialYear;
+    return rows;
+  }
 }
 
 class _FakeWorkbook implements SalesRegisterWorkbookService {
@@ -208,17 +234,25 @@ class _FakeFileService implements SalesRegisterFileService {
   int chooseCalls = 0;
   int saveCalls = 0;
   bool? lastOverwrite;
+  String? suggestedFileName;
+  String? openedFilePath;
   String? openedPath;
   Object? saveError;
 
   @override
   Future<String?> chooseSavePath(String suggestedFileName) async {
     chooseCalls++;
+    this.suggestedFileName = suggestedFileName;
     return path;
   }
 
   @override
   Future<bool> exists(String path) async => pathExists;
+
+  @override
+  Future<void> openFile(String savedFilePath) async {
+    openedFilePath = savedFilePath;
+  }
 
   @override
   Future<void> openFolder(String savedFilePath) async {

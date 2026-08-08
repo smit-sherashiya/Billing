@@ -80,7 +80,9 @@ class DriftSalesRegisterRepository implements SalesRegisterRepository {
       status: row.status == BillStatus.cancelled.storageValue
           ? SalesRegisterBillStatus.cancelled
           : SalesRegisterBillStatus.finalised,
-      remark: row.billRemark,
+      // Sales Register Remark is an independent internal field. v1.0 has no
+      // persisted source for it yet, so never substitute a document Remark.
+      remark: null,
       gstRateBasisPoints: quality.gstRateBasisPoints,
       sellerStateCode: company.stateCode,
       placeOfSupplyStateCode: row.placeOfSupplyStateCode,
