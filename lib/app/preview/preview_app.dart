@@ -1,0 +1,214 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../features/bills/presentation/bill_details_screen.dart';
+import '../../features/bills/presentation/bill_editor_screen.dart';
+import '../../features/broker_master/presentation/broker_details_screen.dart';
+import '../../features/broker_master/presentation/broker_editor_screen.dart';
+import '../../features/broker_master/presentation/broker_list_screen.dart';
+import '../../features/business_profile/presentation/business_profile_settings_screen.dart';
+import '../../features/challans/presentation/bill_pending_screen.dart';
+import '../../features/challans/presentation/challan_details_screen.dart';
+import '../../features/challans/presentation/challan_editor_screen.dart';
+import '../../features/history/presentation/history_screen.dart';
+import '../../features/party_master/presentation/party_details_screen.dart';
+import '../../features/party_master/presentation/party_editor_screen.dart';
+import '../../features/party_master/presentation/party_list_screen.dart';
+import '../../features/quality_master/presentation/quality_master_screen.dart';
+import '../../features/settings/presentation/settings_screen.dart';
+import '../../features/transactions/presentation/transaction_details_screen.dart';
+import '../../features/transactions/presentation/yearly_transactions_screen.dart';
+import '../../features/user_profile/presentation/user_profile_screen.dart';
+import '../../shared/presentation/desktop_shell.dart';
+import '../app_branding.dart';
+import '../theme.dart';
+import 'preview_gallery.dart';
+
+class PreviewApp extends StatefulWidget {
+  const PreviewApp({super.key, this.initialLocation = '/preview'});
+
+  final String initialLocation;
+
+  @override
+  State<PreviewApp> createState() => _PreviewAppState();
+}
+
+class _PreviewAppState extends State<PreviewApp> {
+  late final GoRouter _router = _buildPreviewRouter(widget.initialLocation);
+
+  @override
+  void dispose() {
+    _router.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp.router(
+      title: '${AppBranding.applicationName} UI Preview',
+      debugShowCheckedModeBanner: true,
+      theme: SpeedyBillTheme.light,
+      routerConfig: _router,
+    );
+  }
+}
+
+GoRouter _buildPreviewRouter(String initialLocation) => GoRouter(
+  initialLocation: initialLocation,
+  routes: [
+    GoRoute(path: '/preview', builder: (context, state) => const PreviewHome()),
+    ShellRoute(
+      builder: (context, state, child) => PreviewRouteFrame(child: child),
+      routes: [
+        GoRoute(
+          path: '/shell',
+          builder: (context, state) => const DesktopShell(
+            selectedIndex: null,
+            title: 'Application Shell Preview',
+            child: Center(
+              child: PreviewUnavailableScreen(
+                title: 'Desktop shell canvas',
+                reason:
+                    'Use the preview destinations to place representative '
+                    'production screens inside this protected shell.',
+              ),
+            ),
+          ),
+        ),
+        GoRoute(
+          path: '/components',
+          builder: (context, state) => const PreviewComponentGallery(),
+        ),
+        GoRoute(
+          path: '/transactions',
+          builder: (context, state) => const YearlyTransactionsScreen(),
+        ),
+        GoRoute(
+          path: '/transactions/:challanId',
+          builder: (context, state) => TransactionDetailsScreen(
+            challanId: int.parse(state.pathParameters['challanId']!),
+          ),
+        ),
+        GoRoute(
+          path: '/parties',
+          builder: (context, state) => const PartyListScreen(),
+        ),
+        GoRoute(
+          path: '/parties/new',
+          builder: (context, state) => const PartyEditorScreen(),
+        ),
+        GoRoute(
+          path: '/parties/:partyId/edit',
+          builder: (context, state) => PartyEditorScreen(
+            partyId: int.parse(state.pathParameters['partyId']!),
+          ),
+        ),
+        GoRoute(
+          path: '/parties/:partyId/challans/new',
+          builder: (context, state) => ChallanEditorScreen(
+            partyId: int.parse(state.pathParameters['partyId']!),
+          ),
+        ),
+        GoRoute(
+          path: '/parties/:partyId',
+          builder: (context, state) => PartyDetailsScreen(
+            partyId: int.parse(state.pathParameters['partyId']!),
+          ),
+        ),
+        GoRoute(
+          path: '/brokers',
+          builder: (context, state) => const BrokerListScreen(),
+        ),
+        GoRoute(
+          path: '/brokers/new',
+          builder: (context, state) => const BrokerEditorScreen(),
+        ),
+        GoRoute(
+          path: '/brokers/:brokerId/edit',
+          builder: (context, state) => BrokerEditorScreen(
+            brokerId: int.parse(state.pathParameters['brokerId']!),
+          ),
+        ),
+        GoRoute(
+          path: '/brokers/:brokerId',
+          builder: (context, state) => BrokerDetailsScreen(
+            brokerId: int.parse(state.pathParameters['brokerId']!),
+          ),
+        ),
+        GoRoute(
+          path: '/challans/:challanId/edit',
+          builder: (context, state) => ChallanEditorScreen(
+            challanId: int.parse(state.pathParameters['challanId']!),
+          ),
+        ),
+        GoRoute(
+          path: '/challans/:challanId/bill-pending',
+          builder: (context, state) => BillPendingScreen(
+            challanId: int.parse(state.pathParameters['challanId']!),
+          ),
+        ),
+        GoRoute(
+          path: '/challans/:challanId/bill',
+          builder: (context, state) => BillEditorScreen(
+            challanId: int.parse(state.pathParameters['challanId']!),
+          ),
+        ),
+        GoRoute(
+          path: '/challans/:challanId',
+          builder: (context, state) => ChallanDetailsScreen(
+            challanId: int.parse(state.pathParameters['challanId']!),
+          ),
+        ),
+        GoRoute(
+          path: '/bills/:billId/edit',
+          builder: (context, state) => BillEditorScreen(
+            billId: int.parse(state.pathParameters['billId']!),
+          ),
+        ),
+        GoRoute(
+          path: '/bills/:billId',
+          builder: (context, state) => BillDetailsScreen(
+            billId: int.parse(state.pathParameters['billId']!),
+          ),
+        ),
+        GoRoute(
+          path: '/history',
+          builder: (context, state) => const HistoryScreen(),
+        ),
+        GoRoute(
+          path: '/settings',
+          builder: (context, state) => const SettingsScreen(),
+        ),
+        GoRoute(
+          path: '/settings/business-profile',
+          builder: (context, state) => const BusinessProfileSettingsScreen(),
+        ),
+        GoRoute(
+          path: '/settings/qualities',
+          builder: (context, state) => const QualityMasterScreen(),
+        ),
+        GoRoute(
+          path: '/settings/restore',
+          builder: (context, state) => const PreviewUnavailableScreen(
+            title: 'Restore is intentionally unavailable',
+            reason:
+                'Preview Mode never performs backup or restore operations and '
+                'never opens the production backup store.',
+          ),
+        ),
+        GoRoute(
+          path: '/profile',
+          builder: (context, state) => const UserProfileScreen(),
+        ),
+      ],
+    ),
+  ],
+  errorBuilder: (context, state) => Scaffold(
+    body: Center(
+      child: PreviewUnavailableScreen(
+        title: 'Preview route unavailable',
+        reason: state.error?.toString() ?? state.uri.toString(),
+      ),
+    ),
+  ),
+);

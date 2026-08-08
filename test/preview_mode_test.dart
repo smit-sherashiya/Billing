@@ -1,0 +1,165 @@
+import 'dart:io';
+
+import 'package:dreamt_billing/app/preview/preview_bootstrap.dart';
+import 'package:dreamt_billing/app/preview/preview_fakes.dart';
+import 'package:dreamt_billing/app/preview/preview_providers.dart';
+import 'package:dreamt_billing/app/providers.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('preview startup fails closed when release mode is requested', () {
+    expect(
+      () => ensurePreviewMayStart(releaseMode: true),
+      throwsA(isA<UnsupportedError>()),
+    );
+    expect(() => ensurePreviewMayStart(releaseMode: false), returnsNormally);
+  });
+
+  test('production startup has no preview dependency or bypass flag', () {
+    final productionFiles = [
+      File('lib/main.dart'),
+      File('lib/app/speedybill_app.dart'),
+      File('lib/app/router.dart'),
+      File('lib/app/providers.dart'),
+      ...Directory('lib/features/startup')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((file) => file.path.endsWith('.dart')),
+    ];
+    final productionStartup = productionFiles
+        .map((file) => file.readAsStringSync())
+        .join('\n');
+
+    expect(productionStartup, isNot(contains('app/preview')));
+    expect(productionStartup, isNot(contains('main_preview')));
+    expect(productionStartup, isNot(contains('PREVIEW_MODE')));
+    expect(productionStartup, isNot(contains('SKIP_LOGIN')));
+    expect(productionStartup, contains('SpeedyBillApp'));
+  });
+
+  test('preview providers fail closed around production infrastructure', () {
+    final dependencies = PreviewDependencies.create();
+    final container = ProviderContainer(overrides: dependencies.overrides);
+    addTearDown(container.dispose);
+
+    expect(
+      container.read(licenseServiceProvider),
+      same(dependencies.runtime.licensing),
+    );
+    expect(
+      container.read(backupServiceProvider),
+      same(dependencies.runtime.backup),
+    );
+    expect(
+      container.read(partyRepositoryProvider),
+      isA<PreviewPartyRepository>(),
+    );
+    expect(
+      container.read(documentTransactionRepositoryProvider),
+      isA<PreviewDocumentTransactionRepository>(),
+    );
+    expect(
+      () => container.read(databaseProvider),
+      throwsA(isA<UnsupportedError>()),
+    );
+    expect(dependencies.runtime.licensing.callCount, 0);
+    expect(dependencies.runtime.backup.operationCount, 0);
+  });
+
+  testWidgets('preview home starts without production startup gates', (
+    tester,
+  ) async {
+    await _setDesktopSize(tester);
+    await tester.pumpWidget(const SpeedyBillPreview());
+    await tester.pumpAndSettle();
+
+    expect(find.text('Preview Home / Component Gallery'), findsOneWidget);
+    expect(find.text('DEBUG ONLY'), findsOneWidget);
+    expect(find.text('Login'), findsNothing);
+    expect(find.textContaining('Activate'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('preview home navigates directly to a protected Party screen', (
+    tester,
+  ) async {
+    await _setDesktopSize(tester);
+    await tester.pumpWidget(const SpeedyBillPreview());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('preview-destination-/parties')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Party Master'), findsWidgets);
+    expect(find.byKey(const Key('preview-home-action')), findsOneWidget);
+    expect(find.text('Login'), findsNothing);
+    _expectNoUnexpectedWidgetException(tester);
+  });
+
+  for (final route in <String, String>{
+    '/transactions': 'Yearly Transactions',
+    '/brokers': 'Broker Master',
+    '/challans/1/edit': 'Challan',
+    '/challans/1': 'Challan Details',
+    '/bills/1/edit': 'Bill',
+    '/bills/1': 'Bill Details',
+    '/settings/business-profile': 'Business Profile',
+    '/profile': 'Profile',
+    '/settings/qualities': 'Quality Master',
+    '/settings': 'Settings',
+    '/history': 'Document History',
+  }.entries) {
+    testWidgets('preview reaches protected route ${route.key}', (tester) async {
+      await _setDesktopSize(tester);
+      await tester.pumpWidget(SpeedyBillPreview(initialLocation: route.key));
+      await tester.pumpAndSettle();
+
+      expect(find.text(route.value), findsWidgets);
+      expect(find.byKey(const Key('preview-home-action')), findsOneWidget);
+      expect(find.text('Login'), findsNothing);
+      expect(find.textContaining('Activate SpeedyBill'), findsNothing);
+      _expectNoUnexpectedWidgetException(tester);
+    });
+  }
+
+  testWidgets('component gallery exposes representative UI states', (
+    tester,
+  ) async {
+    await _setDesktopSize(tester);
+    await tester.pumpWidget(
+      const SpeedyBillPreview(initialLocation: '/components'),
+    );
+    await tester.pump(const Duration(seconds: 1));
+
+    for (final state in [
+      'Normal',
+      'Hover / focus',
+      'Disabled',
+      'Loading',
+      'Empty',
+      'Validation error',
+      'PDF failed / unavailable',
+      'Saved success',
+    ]) {
+      expect(find.text(state), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+  });
+}
+
+Future<void> _setDesktopSize(WidgetTester tester) async {
+  await tester.binding.setSurfaceSize(const Size(1920, 1080));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+}
+
+void _expectNoUnexpectedWidgetException(WidgetTester tester) {
+  Object? error;
+  while ((error = tester.takeException()) != null) {
+    // Several existing pre-redesign feature rows overflow narrowly in the
+    // Flutter test renderer. Stage B1 intentionally does not redesign them.
+    expect(error, isA<FlutterError>());
+    expect(error.toString(), contains('RenderFlex overflowed'));
+  }
+}
