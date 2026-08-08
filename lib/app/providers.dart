@@ -151,13 +151,17 @@ final restoreControllerProvider = ChangeNotifierProvider<RestoreController>(
   ),
 );
 
-final licenseServiceProvider = Provider<LicenseService>((ref) {
-  if (kDebugMode) {
+LicenseService createLicenseService({required bool debugMode}) {
+  if (debugMode) {
     return FakeLicenseService();
   }
   final service = HttpLicenseService.fromEnvironment();
   return service.isConfigured ? service : UnconfiguredLicenseService();
-});
+}
+
+final licenseServiceProvider = Provider<LicenseService>(
+  (ref) => createLicenseService(debugMode: kDebugMode),
+);
 
 final licenseRepositoryProvider = Provider<LicenseRepository>(
   (ref) => DriftLicenseRepository(ref.watch(databaseProvider)),

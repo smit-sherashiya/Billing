@@ -58,11 +58,7 @@ class FakeLicenseService implements LicenseService {
   }) async {
     final checkedAt = _clock().toUtc();
     final licenseIdentifier = cachedRecord.licenseIdentifier;
-    final status =
-        forcedValidationStatus ??
-        (licenseIdentifier == developmentLicenseIdentifier
-            ? LicenseStatus.active
-            : LicenseStatus.invalid);
+    final status = forcedValidationStatus ?? LicenseStatus.active;
     final record = LicenseRecord(
       licenseIdentifier: licenseIdentifier,
       status: status,
