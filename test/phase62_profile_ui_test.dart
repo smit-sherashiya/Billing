@@ -26,37 +26,26 @@ import 'helpers/test_app_coordinator.dart';
 import 'helpers/test_data.dart';
 
 void main() {
-  testWidgets(
-    'dashboard separates client company logo from operator profile photo',
-    (tester) async {
-      final fixture = await _ProfileFixture.create(withImages: true);
-      addTearDown(fixture.dispose);
-      await _pumpDashboard(tester, fixture, const Size(1280, 820));
+  testWidgets('shell keeps product branding separate from the operator photo', (
+    tester,
+  ) async {
+    final fixture = await _ProfileFixture.create(withImages: true);
+    addTearDown(fixture.dispose);
+    await _pumpDashboard(tester, fixture, const Size(1280, 820));
 
-      final companyIdentity = find.byKey(
-        const Key('dashboard-company-identity'),
-      );
-      final operatorAction = find.byKey(const Key('operator-profile-action'));
-      expect(companyIdentity, findsOneWidget);
-      expect(
-        find.descendant(of: companyIdentity, matching: find.byType(Image)),
-        findsOneWidget,
-      );
-      expect(operatorAction, findsOneWidget);
-      final avatar = tester.widget<CircleAvatar>(
-        find.descendant(
-          of: operatorAction,
-          matching: find.byType(CircleAvatar),
-        ),
-      );
-      expect(avatar.foregroundImage, isA<MemoryImage>());
-      expect(find.text('JAY TEX'), findsOneWidget);
-      expect(find.bySemanticsLabel('SpeedyBill logo'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
+    expect(find.byKey(const Key('dashboard-company-identity')), findsNothing);
+    final operatorAction = find.byKey(const Key('account-menu-action'));
+    expect(operatorAction, findsOneWidget);
+    final avatar = tester.widget<CircleAvatar>(
+      find.descendant(of: operatorAction, matching: find.byType(CircleAvatar)),
+    );
+    expect(avatar.foregroundImage, isA<MemoryImage>());
+    expect(find.text('JAY TEX'), findsNothing);
+    expect(find.bySemanticsLabel('SpeedyBill logo'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
-  testWidgets('top-right profile action opens the dedicated Profile route', (
+  testWidgets('account popover opens the dedicated Profile route', (
     tester,
   ) async {
     final fixture = await _ProfileFixture.create(withImages: true);
@@ -75,7 +64,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('operator-profile-action')));
+    await tester.tap(find.byKey(const Key('account-menu-action')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('account-my-profile')));
     await tester.pumpAndSettle();
 
     expect(router.routeInformationProvider.value.uri.path, '/profile');
@@ -83,13 +74,13 @@ void main() {
   });
 
   testWidgets(
-    'dashboard uses separate company and operator initials fallbacks',
+    'shell uses the operator initials fallback without client branding',
     (tester) async {
       final fixture = await _ProfileFixture.create();
       addTearDown(fixture.dispose);
       await _pumpDashboard(tester, fixture, const Size(760, 680));
 
-      expect(find.text('JT'), findsOneWidget);
+      expect(find.text('JT'), findsNothing);
       expect(find.text('DO'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
@@ -170,7 +161,9 @@ void main() {
       find.widgetWithText(TextField, 'Dreamt Operator'),
       'Unsaved Operator',
     );
-    await tester.tap(find.byTooltip('Settings'));
+    await tester.tap(find.byKey(const Key('account-menu-action')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('account-settings')));
     await tester.pumpAndSettle();
 
     expect(find.text('Save Changes'), findsWidgets);
@@ -215,7 +208,9 @@ void main() {
           widget.decoration?.labelText == 'Legal business name',
     );
     await tester.enterText(legalName, 'JAY TEX UPDATED');
-    await tester.tap(find.byTooltip('Settings'));
+    await tester.tap(find.byKey(const Key('account-menu-action')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('account-settings')));
     await tester.pumpAndSettle();
     expect(find.text('Save Changes'), findsWidgets);
     expect(find.text('Discard Changes'), findsOneWidget);
@@ -381,6 +376,9 @@ class _EmptyChallans implements ChallanRepository {
   @override
   Future<List<Challan>> listForFinancialYear(String financialYear) async =>
       const [];
+
+  @override
+  Future<List<String>> listFinancialYears() async => const [];
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

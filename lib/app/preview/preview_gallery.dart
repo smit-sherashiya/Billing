@@ -33,6 +33,18 @@ const previewDestinations = [
     icon: Icons.receipt_long_outlined,
   ),
   PreviewDestination(
+    title: 'Transactions · Empty',
+    subtitle: 'No-record feedback and the approved New Challan entry point.',
+    path: '/transactions-empty',
+    icon: Icons.inbox_outlined,
+  ),
+  PreviewDestination(
+    title: 'Transactions · No results',
+    subtitle: 'A populated FY with a search that has no matching records.',
+    path: '/transactions-no-results',
+    icon: Icons.search_off_outlined,
+  ),
+  PreviewDestination(
     title: 'Party Master',
     subtitle: 'Active and inactive parties backed by in-memory data.',
     path: '/parties',

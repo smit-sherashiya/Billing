@@ -4,6 +4,7 @@ import '../../app/providers.dart';
 import '../../core/services/device_identity_service.dart';
 import '../../features/authentication/domain/authentication_models.dart';
 import '../../features/backup/application/backup_controller.dart';
+import '../../features/backup/domain/backup_models.dart';
 import '../../features/licensing/domain/license_models.dart';
 import '../../features/startup/application/app_coordinator.dart';
 import 'preview_fakes.dart';
@@ -99,7 +100,11 @@ class PreviewDependencies {
     ),
     backupServiceProvider.overrideWithValue(runtime.backup),
     backupControllerProvider.overrideWith(
-      (ref) => BackupController(runtime.backup),
+      (ref) => BackupController(runtime.backup)
+        ..status = BackupUiStatus.success
+        ..lastSuccessfulBackupUtc = PreviewSampleData.now.subtract(
+          const Duration(hours: 3),
+        ),
     ),
     restoreServiceProvider.overrideWith(
       (ref) => throw UnsupportedError('Restore is unavailable in Preview.'),

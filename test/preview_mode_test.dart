@@ -104,6 +104,8 @@ void main() {
 
   for (final route in <String, String>{
     '/transactions': 'Yearly Transactions',
+    '/transactions-empty': 'No transactions for 2026-27',
+    '/transactions-no-results': 'No matching transactions',
     '/brokers': 'Broker Master',
     '/challans/1/edit': 'Challan',
     '/challans/1': 'Challan Details',
@@ -164,6 +166,37 @@ void main() {
     expect(find.text('Destructive'), findsOneWidget);
     expect(find.byKey(const Key('gallery-focused-button')), findsOneWidget);
     expect(find.byKey(const Key('gallery-focused-input')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('preview exposes account and System Status shell states', (
+    tester,
+  ) async {
+    await _setDesktopSize(tester);
+    await tester.pumpWidget(
+      const SpeedyBillPreview(initialLocation: '/transactions'),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('system-status-action')));
+    await tester.pumpAndSettle();
+    expect(find.text('System Status'), findsOneWidget);
+    expect(find.text('Licence'), findsOneWidget);
+    expect(find.text('Local backup'), findsOneWidget);
+    await tester.tapAt(const Offset(900, 700));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('account-menu-action')));
+    await tester.pumpAndSettle();
+    for (final option in [
+      'My Profile',
+      'Change Password',
+      'Settings',
+      'About SpeedyBill',
+      'Log out',
+    ]) {
+      expect(find.text(option), findsOneWidget);
+    }
     expect(tester.takeException(), isNull);
   });
 }

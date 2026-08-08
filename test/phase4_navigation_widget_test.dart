@@ -133,7 +133,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Billed transaction row shows one BILL badge and exact values', (
+  testWidgets('Billed transaction row shows linked numbers and exact values', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -157,9 +157,10 @@ void main() {
     );
 
     expect(find.text('Billed'), findsOneWidget);
-    expect(find.text('Rate Rs. 26.50'), findsOneWidget);
-    expect(find.text('Amount Rs. 82654.00'), findsOneWidget);
-    expect(find.bySemanticsLabel('Bill number 42'), findsOneWidget);
+    expect(find.text('CH 42'), findsOneWidget);
+    expect(find.text('BILL 42'), findsOneWidget);
+    expect(find.text('Rate ₹26.50'), findsOneWidget);
+    expect(find.text('₹82654.00'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

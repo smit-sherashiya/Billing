@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/bills/presentation/bill_details_screen.dart';
@@ -18,9 +19,12 @@ import '../../features/quality_master/presentation/quality_master_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/transactions/presentation/transaction_details_screen.dart';
 import '../../features/transactions/presentation/yearly_transactions_screen.dart';
+import '../../features/transactions/domain/document_transaction.dart';
+import '../../features/transactions/domain/document_transaction_repository.dart';
 import '../../features/user_profile/presentation/user_profile_screen.dart';
 import '../../shared/presentation/desktop_shell.dart';
 import '../app_branding.dart';
+import '../providers.dart';
 import '../theme.dart';
 import 'preview_gallery.dart';
 
@@ -82,6 +86,23 @@ GoRouter _buildPreviewRouter(String initialLocation) => GoRouter(
         GoRoute(
           path: '/transactions',
           builder: (context, state) => const YearlyTransactionsScreen(),
+        ),
+        GoRoute(
+          path: '/transactions-empty',
+          builder: (context, state) => ProviderScope(
+            overrides: [
+              documentTransactionRepositoryProvider.overrideWithValue(
+                const _EmptyPreviewTransactionRepository(),
+              ),
+            ],
+            child: const YearlyTransactionsScreen(),
+          ),
+        ),
+        GoRoute(
+          path: '/transactions-no-results',
+          builder: (context, state) => const YearlyTransactionsScreen(
+            initialQuery: 'No matching Party 99999',
+          ),
         ),
         GoRoute(
           path: '/transactions/:challanId',
@@ -212,3 +233,27 @@ GoRouter _buildPreviewRouter(String initialLocation) => GoRouter(
     ),
   ),
 );
+
+class _EmptyPreviewTransactionRepository
+    implements DocumentTransactionRepository {
+  const _EmptyPreviewTransactionRepository();
+
+  @override
+  Future<List<DocumentTransaction>> listForFinancialYear(
+    String financialYear, {
+    DocumentTransactionStatus? status,
+  }) async => const [];
+
+  @override
+  Future<List<String>> listFinancialYears() async => ['2026-27'];
+
+  @override
+  Future<DocumentTransaction?> getByChallanId(int challanId) async => null;
+
+  @override
+  Future<List<DocumentTransaction>> listHistory({
+    String query = '',
+    String? financialYear,
+    DocumentTransactionStatus? status,
+  }) async => const [];
+}

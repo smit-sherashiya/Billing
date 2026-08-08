@@ -33,12 +33,12 @@ void main() {
     await _pump(tester, fixture);
 
     expect(find.text('2026-27'), findsWidgets);
-    expect(find.text('1 eligible Bills'), findsOneWidget);
-    expect(find.text('Export Excel'), findsOneWidget);
+    expect(find.text('1 export eligible'), findsOneWidget);
+    expect(find.text('Export Sales Register'), findsOneWidget);
     expect(
       tester
-          .widget<FilledButton>(
-            find.widgetWithText(FilledButton, 'Export Excel'),
+          .widget<OutlinedButton>(
+            find.widgetWithText(OutlinedButton, 'Export Sales Register'),
           )
           .onPressed,
       isNotNull,
@@ -53,15 +53,12 @@ void main() {
 
     await _pump(tester, fixture);
 
-    expect(find.text('0 eligible Bills'), findsOneWidget);
-    expect(
-      find.textContaining('An empty workbook will not be created'),
-      findsOneWidget,
-    );
+    expect(find.text('0 export eligible'), findsOneWidget);
+    expect(find.textContaining('No export-eligible Bills'), findsOneWidget);
     expect(
       tester
-          .widget<FilledButton>(
-            find.widgetWithText(FilledButton, 'Export Excel'),
+          .widget<OutlinedButton>(
+            find.widgetWithText(OutlinedButton, 'Export Sales Register'),
           )
           .onPressed,
       isNull,

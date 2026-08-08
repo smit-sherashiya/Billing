@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
+import '../../../shared/presentation/account/change_password_dialog.dart';
 import '../../../shared/presentation/desktop_shell.dart';
 import '../../../shared/presentation/unsaved_changes_guard.dart';
 import '../../managed_assets/domain/managed_asset.dart';
@@ -192,11 +193,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
   }
 
   Future<void> _changePassword() async {
-    final values = await showDialog<_PasswordChange>(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => const _ChangePasswordDialog(),
-    );
+    final values = await showChangePasswordPrompt(context);
     final user = ref.read(appCoordinatorProvider).currentUser;
     if (values == null || user == null || !mounted) return;
     try {
@@ -478,82 +475,4 @@ class _ProfileAvatar extends StatelessWidget {
     final letters = words.take(2).map((word) => word[0].toUpperCase()).join();
     return letters.isEmpty ? '?' : letters;
   }
-}
-
-class _PasswordChange {
-  const _PasswordChange(this.currentPassword, this.newPassword);
-
-  final String currentPassword;
-  final String newPassword;
-}
-
-class _ChangePasswordDialog extends StatefulWidget {
-  const _ChangePasswordDialog();
-
-  @override
-  State<_ChangePasswordDialog> createState() => _ChangePasswordDialogState();
-}
-
-class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
-  final _current = TextEditingController();
-  final _next = TextEditingController();
-  final _confirm = TextEditingController();
-  String? _error;
-
-  @override
-  void dispose() {
-    _current.dispose();
-    _next.dispose();
-    _confirm.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Change Password'),
-    content: SizedBox(
-      width: 420,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: _current,
-            obscureText: true,
-            decoration: const InputDecoration(labelText: 'Current password'),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _next,
-            obscureText: true,
-            decoration: const InputDecoration(labelText: 'New password'),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _confirm,
-            obscureText: true,
-            decoration: InputDecoration(
-              labelText: 'Confirm new password',
-              errorText: _error,
-            ),
-          ),
-        ],
-      ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-      FilledButton(
-        onPressed: () {
-          if (_next.text != _confirm.text) {
-            setState(() => _error = 'New passwords do not match.');
-            return;
-          }
-          Navigator.pop(context, _PasswordChange(_current.text, _next.text));
-        },
-        child: const Text('Change Password'),
-      ),
-    ],
-  );
 }

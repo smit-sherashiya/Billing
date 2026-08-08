@@ -1,5 +1,7 @@
 import 'package:dreamt_billing/app/providers.dart';
 import 'package:dreamt_billing/app/router.dart';
+import 'package:dreamt_billing/app/preview/preview_fakes.dart';
+import 'package:dreamt_billing/features/backup/application/backup_controller.dart';
 import 'package:dreamt_billing/features/broker_master/presentation/broker_form.dart';
 import 'package:dreamt_billing/features/challans/domain/challan.dart';
 import 'package:dreamt_billing/features/challans/domain/challan_repository.dart';
@@ -7,6 +9,10 @@ import 'package:dreamt_billing/features/history/presentation/history_screen.dart
 import 'package:dreamt_billing/features/party_master/presentation/party_form.dart';
 import 'package:dreamt_billing/features/transactions/presentation/transaction_row.dart';
 import 'package:dreamt_billing/features/transactions/presentation/yearly_transactions_screen.dart';
+import 'package:dreamt_billing/features/transactions/domain/document_transaction.dart';
+import 'package:dreamt_billing/features/transactions/domain/document_transaction_repository.dart';
+import 'package:dreamt_billing/features/sales_register/domain/sales_register_repository.dart';
+import 'package:dreamt_billing/features/sales_register/domain/sales_register_row.dart';
 import 'package:dreamt_billing/shared/presentation/desktop_shell.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,6 +29,7 @@ void main() {
       overrides: [
         appCoordinatorProvider.overrideWith((ref) => coordinator),
         challanRepositoryProvider.overrideWithValue(_EmptyChallanRepository()),
+        ..._shellOverrides,
       ],
     );
     addTearDown(container.dispose);
@@ -36,7 +43,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(router.routeInformationProvider.value.uri.path, '/transactions');
-    expect(find.text('No current-year Challans'), findsOneWidget);
+    expect(find.textContaining('No transactions for'), findsOneWidget);
   });
 
   testWidgets('protected Party route redirects to login', (tester) async {
@@ -73,6 +80,7 @@ void main() {
           challanRepositoryProvider.overrideWithValue(
             _EmptyChallanRepository(),
           ),
+          ..._shellOverrides,
         ],
         child: const MaterialApp(home: YearlyTransactionsScreen()),
       ),
@@ -81,28 +89,14 @@ void main() {
 
     expect(find.bySemanticsLabel('SpeedyBill logo'), findsOneWidget);
     expect(find.text('JAY TEX'), findsNothing);
-    expect(find.byTooltip('Settings'), findsOneWidget);
-    expect(find.byTooltip('Profile: owner'), findsOneWidget);
+    expect(find.byKey(const Key('account-menu-action')), findsOneWidget);
+    expect(find.text('Settings'), findsNothing);
+    expect(find.text('My Profile'), findsNothing);
     for (final label in DesktopNavigation.labels) {
-      expect(
-        find.descendant(
-          of: find.byType(NavigationRail),
-          matching: find.text(label),
-        ),
-        findsOneWidget,
-      );
+      expect(find.text(label), findsWidgets);
     }
     final verticalPositions = DesktopNavigation.labels
-        .map(
-          (label) => tester
-              .getTopLeft(
-                find.descendant(
-                  of: find.byType(NavigationRail),
-                  matching: find.text(label),
-                ),
-              )
-              .dy,
-        )
+        .map((label) => tester.getTopLeft(find.text(label).first).dy)
         .toList();
     expect(verticalPositions, orderedEquals([...verticalPositions]..sort()));
   });
@@ -118,13 +112,16 @@ void main() {
           challanRepositoryProvider.overrideWithValue(
             _EmptyChallanRepository(),
           ),
+          ..._shellOverrides,
         ],
         child: const MaterialApp(home: YearlyTransactionsScreen()),
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('No current-year Challans'), findsOneWidget);
+    expect(find.textContaining('No transactions for'), findsOneWidget);
 
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
     final historyCoordinator = testCoordinator();
     await tester.pumpWidget(
       ProviderScope(
@@ -141,7 +138,7 @@ void main() {
     expect(find.text('No document history yet'), findsOneWidget);
   });
 
-  testWidgets('transaction row uses a fixed non-clipping bill badge', (
+  testWidgets('transaction row uses compact document identity and status', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(620, 180);
@@ -164,15 +161,9 @@ void main() {
     );
 
     expect(find.text('Aarav Textiles'), findsOneWidget);
-    expect(find.text('Challan CH-2026-0042'), findsOneWidget);
-    expect(
-      find.bySemanticsLabel('Bill number 2026-0000000042'),
-      findsOneWidget,
-    );
-    expect(
-      tester.getSize(find.byKey(const Key('document-number-badge'))),
-      const Size.square(68),
-    );
+    expect(find.text('CH CH-2026-0042'), findsOneWidget);
+    expect(find.text('BILL 2026-0000000042'), findsOneWidget);
+    expect(find.text('Bill Pending'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -191,6 +182,7 @@ void main() {
           challanRepositoryProvider.overrideWithValue(
             _EmptyChallanRepository(),
           ),
+          ..._shellOverrides,
         ],
         child: const MaterialApp(home: YearlyTransactionsScreen()),
       ),
@@ -224,6 +216,46 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+}
+
+final List<Override> _shellOverrides = [
+  documentTransactionRepositoryProvider.overrideWithValue(
+    _EmptyDocumentTransactionRepository(),
+  ),
+  salesRegisterRepositoryProvider.overrideWithValue(
+    _EmptySalesRegisterRepository(),
+  ),
+  backupControllerProvider.overrideWith(
+    (ref) => BackupController(PreviewBlockedBackupService()),
+  ),
+];
+
+class _EmptyDocumentTransactionRepository
+    implements DocumentTransactionRepository {
+  @override
+  Future<List<DocumentTransaction>> listForFinancialYear(
+    String financialYear, {
+    DocumentTransactionStatus? status,
+  }) async => const [];
+
+  @override
+  Future<List<String>> listFinancialYears() async => const [];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _EmptySalesRegisterRepository implements SalesRegisterRepository {
+  @override
+  Future<int> countEligibleBills(String financialYear) async => 0;
+
+  @override
+  Future<List<String>> listAvailableFinancialYears() async => const [];
+
+  @override
+  Future<List<SalesRegisterRow>> listEligibleBills(
+    String financialYear,
+  ) async => const [];
 }
 
 class _EmptyChallanRepository implements ChallanRepository {

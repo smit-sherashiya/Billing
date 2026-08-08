@@ -1103,14 +1103,25 @@ class PreviewDocumentTransactionRepository
 }
 
 class PreviewSalesRegisterRepository implements SalesRegisterRepository {
+  String? lastCountFinancialYear;
+  String? lastListFinancialYear;
+
   @override
-  Future<List<String>> listAvailableFinancialYears() async => ['2026-27'];
+  Future<List<String>> listAvailableFinancialYears() async => [
+    '2026-27',
+    '2025-26',
+  ];
   @override
-  Future<int> countEligibleBills(String financialYear) async => 1;
+  Future<int> countEligibleBills(String financialYear) async {
+    lastCountFinancialYear = financialYear;
+    return 1;
+  }
+
   @override
-  Future<List<SalesRegisterRow>> listEligibleBills(
-    String financialYear,
-  ) async => [];
+  Future<List<SalesRegisterRow>> listEligibleBills(String financialYear) async {
+    lastListFinancialYear = financialYear;
+    return [];
+  }
 }
 
 class PreviewSalesRegisterFileService implements SalesRegisterFileService {

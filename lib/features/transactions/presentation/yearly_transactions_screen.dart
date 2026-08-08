@@ -3,16 +3,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/providers.dart';
+import '../../../shared/presentation/design_system/design_system.dart';
 import '../../../shared/presentation/desktop_shell.dart';
-import '../../../shared/presentation/intentional_empty_state.dart';
 import '../../bills/domain/bill_calculator.dart';
-import '../../backup/presentation/local_backup_status_bar.dart';
 import '../../sales_register/application/sales_register_export_service.dart';
 import '../domain/document_transaction.dart';
 import 'transaction_row.dart';
 
 class YearlyTransactionsScreen extends ConsumerStatefulWidget {
-  const YearlyTransactionsScreen({super.key});
+  const YearlyTransactionsScreen({super.key, this.initialQuery = ''});
+
+  final String initialQuery;
 
   @override
   ConsumerState<YearlyTransactionsScreen> createState() =>
@@ -23,40 +24,64 @@ class _YearlyTransactionsScreenState
     extends ConsumerState<YearlyTransactionsScreen> {
   late Future<List<DocumentTransaction>> _transactions;
   late String _financialYear;
+  List<String> _transactionYears = const [];
   DocumentTransactionStatus? _status;
+  late String _query;
+  late final TextEditingController _searchController;
 
   @override
   void initState() {
     super.initState();
-    _financialYear =
-        ref
-            .read(appCoordinatorProvider)
-            .activeProfile
-            ?.data
-            .defaultFinancialYear ??
-        '';
+    _query = widget.initialQuery;
+    _searchController = TextEditingController(text: widget.initialQuery);
+    _financialYear = _currentIndianFinancialYear(DateTime.now());
     _reload();
-    Future<void>.microtask(() async {
-      await ref
+    Future<void>.microtask(_initializeFilters);
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _initializeFilters() async {
+    final results = await Future.wait([
+      ref.read(documentTransactionRepositoryProvider).listFinancialYears(),
+      ref
           .read(salesRegisterExportControllerProvider)
-          .initialize(_financialYear);
-    });
+          .initialize(_financialYear),
+    ]);
+    if (!mounted) return;
+    setState(() => _transactionYears = results.first as List<String>);
   }
 
   void _reload() {
     _transactions = ref
         .read(documentTransactionRepositoryProvider)
-        .listForFinancialYear(_financialYear, status: _status);
+        .listForFinancialYear(_financialYear);
   }
 
   Future<void> _selectFinancialYear(String value) async {
-    _financialYear = value;
+    setState(() {
+      _financialYear = value;
+      _reload();
+    });
     await ref
         .read(salesRegisterExportControllerProvider)
         .selectFinancialYear(value);
-    if (mounted) {
-      setState(_reload);
-    }
+  }
+
+  List<DocumentTransaction> _filtered(List<DocumentTransaction> transactions) {
+    final query = _query.trim().toLowerCase();
+    return transactions.where((transaction) {
+      if (_status != null && transaction.status != _status) return false;
+      if (query.isEmpty) return true;
+      final billNumber = transaction.bill?.documentNumber;
+      return transaction.partyName.toLowerCase().contains(query) ||
+          transaction.documentNumber.toString().contains(query) ||
+          (billNumber?.toString().contains(query) ?? false);
+    }).toList();
   }
 
   Future<void> _exportSalesRegister() async {
@@ -84,9 +109,7 @@ class _YearlyTransactionsScreenState
           return;
       }
     } catch (error) {
-      if (mounted) {
-        _message('Sales Register export failed: $error');
-      }
+      if (mounted) _message('Sales Register export failed: $error');
     }
   }
 
@@ -115,8 +138,7 @@ class _YearlyTransactionsScreenState
   }
 
   Future<void> _showTaxCompatibilityError(SalesRegisterExportResult result) {
-    final issues = result.validation!.issues;
-    final details = issues
+    final details = result.validation!.issues
         .map((issue) => 'Bill ${issue.billNumber}: ${issue.reasons.join(', ')}')
         .join('\n');
     return showDialog<void>(
@@ -129,8 +151,7 @@ class _YearlyTransactionsScreenState
             child: Text(
               'The approved Sales Register has columns only for CGST 2.5% '
               'and SGST 2.5%. It has no IGST or alternative GST columns.\n\n'
-              'Affected Bills:\n$details\n\n'
-              'No workbook was created.',
+              'Affected Bills:\n$details\n\nNo workbook was created.',
             ),
           ),
         ),
@@ -149,331 +170,347 @@ class _YearlyTransactionsScreenState
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
   }
 
+  Future<void> _refresh() async {
+    setState(_reload);
+    await ref
+        .read(salesRegisterExportControllerProvider)
+        .selectFinancialYear(_financialYear);
+  }
+
   @override
   Widget build(BuildContext context) {
     final export = ref.watch(salesRegisterExportControllerProvider);
     final years = <String>{
-      if (_financialYear.isNotEmpty) _financialYear,
+      _financialYear,
+      ..._transactionYears,
       ...export.financialYears,
     }.toList()..sort((a, b) => b.compareTo(a));
     return DesktopShell(
       selectedIndex: 1,
       title: 'Yearly Transactions',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(28, 24, 28, 18),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final gutter = SpeedyLayout.pageGutterFor(constraints.maxWidth);
+          return Padding(
+            padding: EdgeInsets.all(gutter),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Wrap(
-                  spacing: 18,
-                  runSpacing: 12,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    const _ClientCompanyIdentity(),
-                    Text(
-                      'Yearly Transactions',
-                      style: Theme.of(context).textTheme.headlineLarge,
+                SpeedyPageHeader(
+                  title: 'Yearly Transactions',
+                  subtitle:
+                      'Current Challan and linked Bill state for FY '
+                      '$_financialYear.',
+                  actions: [
+                    SpeedyButton.primary(
+                      key: const Key('new-challan-action'),
+                      label: '+ New Challan',
+                      icon: Icons.add,
+                      onPressed: () => context.go('/parties'),
                     ),
                   ],
                 ),
-                const SizedBox(height: 5),
-                Text(
-                  'Saved Challans and linked Bills for financial year '
-                  '$_financialYear',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                const SizedBox(height: SpeedySpacing.md),
+                SurfacePanel(
+                  padding: const EdgeInsets.all(SpeedySpacing.sm),
+                  child: _TransactionsToolbar(
+                    searchController: _searchController,
+                    queryChanged: (value) => setState(() => _query = value),
+                    selectedFinancialYear: _financialYear,
+                    years: years,
+                    financialYearChanged: export.loading
+                        ? null
+                        : _selectFinancialYear,
+                    status: _status,
+                    statusChanged: (value) => setState(() => _status = value),
+                    eligibleCount: export.eligibleCount,
+                    exportLoading: export.loading || export.exporting,
+                    onExport:
+                        export.loading ||
+                            export.exporting ||
+                            export.eligibleCount == 0
+                        ? null
+                        : _exportSalesRegister,
+                    onRefresh: _refresh,
                   ),
                 ),
-                const SizedBox(height: 16),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 10,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    SizedBox(
-                      width: 170,
-                      child: DropdownButtonFormField<String>(
-                        key: ValueKey('transaction-fy-$_financialYear'),
-                        initialValue: _financialYear.isEmpty
-                            ? null
-                            : _financialYear,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Financial year',
-                        ),
-                        items: [
-                          for (final year in years)
-                            DropdownMenuItem(value: year, child: Text(year)),
-                        ],
-                        onChanged: export.loading
-                            ? null
-                            : (value) {
-                                if (value != null) {
-                                  _selectFinancialYear(value);
-                                }
-                              },
-                      ),
-                    ),
-                    SizedBox(
-                      width: 190,
-                      child:
-                          DropdownButtonFormField<DocumentTransactionStatus?>(
-                            initialValue: _status,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              labelText: 'Transaction status',
-                            ),
-                            items: [
-                              const DropdownMenuItem(
-                                value: null,
-                                child: Text('All'),
-                              ),
-                              for (final status
-                                  in DocumentTransactionStatus.values)
-                                DropdownMenuItem(
-                                  value: status,
-                                  child: Text(status.label),
-                                ),
-                            ],
-                            onChanged: (value) => setState(() {
-                              _status = value;
-                              _reload();
-                            }),
-                          ),
-                    ),
-                    Semantics(
-                      label:
-                          '${export.eligibleCount} eligible Bills for Excel export',
-                      child: Chip(
-                        avatar: const Icon(
-                          Icons.receipt_long_outlined,
-                          size: 18,
-                        ),
-                        label: Text(
-                          export.loading
-                              ? 'Checking Bills…'
-                              : '${export.eligibleCount} eligible Bills',
-                        ),
-                      ),
-                    ),
-                    FilledButton.icon(
-                      key: const Key('export-sales-register'),
-                      onPressed:
-                          export.loading ||
-                              export.exporting ||
-                              export.eligibleCount == 0
-                          ? null
-                          : _exportSalesRegister,
-                      icon: export.exporting
-                          ? const SizedBox.square(
-                              dimension: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.table_view_outlined),
-                      label: Text(
-                        export.exporting ? 'Exporting…' : 'Export Excel',
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Refresh Transactions',
-                      onPressed: () async {
-                        setState(_reload);
-                        await ref
-                            .read(salesRegisterExportControllerProvider)
-                            .selectFinancialYear(_financialYear);
-                      },
-                      icon: const Icon(Icons.refresh),
-                    ),
-                  ],
-                ),
                 if (!export.loading && export.eligibleCount == 0) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: SpeedySpacing.xs),
                   Text(
-                    'No finalised or cancelled Bills are available for this '
-                    'financial year. An empty workbook will not be created.',
+                    'No export-eligible Bills are available for '
+                    '$_financialYear.',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ],
                 if (export.savedPath != null) ...[
-                  const SizedBox(height: 12),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.secondaryContainer.withValues(alpha: 0.55),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.check_circle_outline, size: 20),
-                          const SizedBox(width: 9),
-                          Expanded(
-                            child: Text(
-                              'Saved: ${export.savedPath}',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          TextButton.icon(
-                            onPressed: () async {
-                              try {
-                                await export.openFolder();
-                              } catch (error) {
-                                _message('Could not open the folder: $error');
-                              }
-                            },
-                            icon: const Icon(Icons.folder_open_outlined),
-                            label: const Text('Open Folder'),
-                          ),
-                        ],
-                      ),
-                    ),
+                  const SizedBox(height: SpeedySpacing.xs),
+                  SpeedyInlineFeedback(
+                    tone: SpeedyFeedbackTone.success,
+                    title: 'Sales Register saved',
+                    message: export.savedPath!,
+                    actionLabel: 'Open Folder',
+                    onAction: () async {
+                      try {
+                        await export.openFolder();
+                      } catch (error) {
+                        _message('Could not open the folder: $error');
+                      }
+                    },
                   ),
                 ],
+                const SizedBox(height: SpeedySpacing.md),
+                Expanded(
+                  child: SpeedyCard(
+                    padding: EdgeInsets.zero,
+                    child: FutureBuilder<List<DocumentTransaction>>(
+                      future: _transactions,
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState != ConnectionState.done) {
+                          return const SpeedyLoadingState(
+                            message: 'Loading transactions…',
+                          );
+                        }
+                        if (snapshot.hasError) {
+                          return SingleChildScrollView(
+                            child: SpeedyErrorState(
+                              title: 'Transactions could not be loaded',
+                              message: '${snapshot.error}',
+                              onAction: _refresh,
+                            ),
+                          );
+                        }
+                        final all = snapshot.data ?? const [];
+                        if (all.isEmpty) {
+                          return SingleChildScrollView(
+                            child: SpeedyEmptyState(
+                              title: 'No transactions for $_financialYear',
+                              message:
+                                  'Create a Challan through Party Master. '
+                                  'Saved transactions will appear here.',
+                              icon: Icons.receipt_long_outlined,
+                              actionLabel: '+ New Challan',
+                              onAction: () => context.go('/parties'),
+                            ),
+                          );
+                        }
+                        final transactions = _filtered(all);
+                        if (transactions.isEmpty) {
+                          return SingleChildScrollView(
+                            child: SpeedyEmptyState(
+                              key: const Key('transaction-no-results'),
+                              title: 'No matching transactions',
+                              message:
+                                  'Try a different Party, document number, or '
+                                  'status filter.',
+                              icon: Icons.search_off_outlined,
+                              actionLabel: 'Clear filters',
+                              onAction: () => setState(() {
+                                _searchController.clear();
+                                _query = '';
+                                _status = null;
+                              }),
+                            ),
+                          );
+                        }
+                        return _TransactionList(
+                          transactions: transactions,
+                          onOpen: (transaction) => context.go(
+                            '/transactions/${transaction.sourceId}',
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
               ],
             ),
-          ),
-          const Divider(height: 1),
-          Expanded(
-            child: FutureBuilder<List<DocumentTransaction>>(
-              future: _transactions,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState != ConnectionState.done) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                if (snapshot.hasError) {
-                  return IntentionalEmptyState(
-                    icon: Icons.error_outline,
-                    title: 'Transactions could not be loaded',
-                    message: '${snapshot.error}',
-                  );
-                }
-                final transactions = snapshot.data ?? const [];
-                if (transactions.isEmpty) {
-                  return IntentionalEmptyState(
-                    icon: Icons.receipt_long_outlined,
-                    title: 'No current-year Challans',
-                    message:
-                        'Create a Challan from Party Details. It will appear '
-                        'here immediately after it is saved.',
-                  );
-                }
-                return ListView.builder(
-                  itemCount: transactions.length,
-                  itemBuilder: (context, index) {
-                    final transaction = transactions[index];
-                    final bill = transaction.bill;
-                    final calculation = bill?.calculation;
-                    return TransactionRow(
-                      data: TransactionRowData(
-                        partyName: transaction.partyName,
-                        challanNumber: '${transaction.documentNumber}',
-                        billNumber: transaction.badgePrefix == 'BILL'
-                            ? '${transaction.documentNumber}'
-                            : null,
-                        date: transaction.displayDate.toLocal(),
-                        status: transaction.status,
-                        totalTaka: transaction.totalTaka,
-                        totalMetres: transaction.totalMetres,
-                        rate: bill?.rate?.formatted,
-                        finalAmount: calculation == null
-                            ? null
-                            : formatPaise(calculation.finalAmountPaise),
-                      ),
-                      onTap: () =>
-                          context.go('/transactions/${transaction.sourceId}'),
-                    );
-                  },
-                );
-              },
-            ),
-          ),
-          const LocalBackupStatusBar(),
-        ],
+          );
+        },
       ),
     );
   }
 }
 
-class _ClientCompanyIdentity extends ConsumerWidget {
-  const _ClientCompanyIdentity();
+class _TransactionsToolbar extends StatelessWidget {
+  const _TransactionsToolbar({
+    required this.searchController,
+    required this.queryChanged,
+    required this.selectedFinancialYear,
+    required this.years,
+    required this.financialYearChanged,
+    required this.status,
+    required this.statusChanged,
+    required this.eligibleCount,
+    required this.exportLoading,
+    required this.onExport,
+    required this.onRefresh,
+  });
+
+  final TextEditingController searchController;
+  final ValueChanged<String> queryChanged;
+  final String selectedFinancialYear;
+  final List<String> years;
+  final ValueChanged<String>? financialYearChanged;
+  final DocumentTransactionStatus? status;
+  final ValueChanged<DocumentTransactionStatus?> statusChanged;
+  final int eligibleCount;
+  final bool exportLoading;
+  final VoidCallback? onExport;
+  final VoidCallback onRefresh;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final profile = ref.watch(appCoordinatorProvider).activeProfile?.data;
-    final name = profile?.displayName ?? 'Client Company';
-    return Semantics(
-      label: 'Client company identity: $name',
-      child: Container(
-        key: const Key('dashboard-company-identity'),
-        constraints: const BoxConstraints(maxWidth: 320),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: Theme.of(context).dividerColor),
-        ),
-        child: FutureBuilder(
-          future: ref
-              .read(managedAssetRepositoryProvider)
-              .getBytes(profile?.logoAssetId),
-          builder: (context, snapshot) => Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox.square(
-                dimension: 44,
-                child: snapshot.data == null
-                    ? DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).colorScheme.primaryContainer,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Center(child: Text(_initials(name))),
-                      )
-                    : Image.memory(snapshot.data!, fit: BoxFit.contain),
-              ),
-              const SizedBox(width: 10),
-              Flexible(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Client company',
-                      style: Theme.of(context).textTheme.labelSmall,
-                    ),
-                    Text(
-                      name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                  ],
-                ),
-              ),
-            ],
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final searchWidth = constraints.maxWidth >= 980
+          ? 300.0
+          : constraints.maxWidth >= 620
+          ? 260.0
+          : constraints.maxWidth;
+      return Wrap(
+        spacing: SpeedySpacing.xs,
+        runSpacing: SpeedySpacing.xs,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          SizedBox(
+            key: const Key('transaction-search'),
+            width: searchWidth,
+            child: SpeedySearchField(
+              controller: searchController,
+              hintText: 'Search Party or document number',
+              semanticLabel: 'Search transactions',
+              onChanged: queryChanged,
+            ),
           ),
+          SizedBox(
+            width: 160,
+            child: DropdownButtonFormField<String>(
+              key: ValueKey('transaction-fy-$selectedFinancialYear'),
+              initialValue: selectedFinancialYear,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Viewing FY'),
+              items: [
+                for (final year in years)
+                  DropdownMenuItem(value: year, child: Text(year)),
+              ],
+              onChanged: financialYearChanged == null
+                  ? null
+                  : (value) {
+                      if (value != null) financialYearChanged!(value);
+                    },
+            ),
+          ),
+          SizedBox(
+            width: 174,
+            child: DropdownButtonFormField<DocumentTransactionStatus?>(
+              key: const Key('transaction-status-filter'),
+              initialValue: status,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Status'),
+              items: [
+                const DropdownMenuItem(
+                  value: null,
+                  child: Text('All statuses'),
+                ),
+                for (final value in DocumentTransactionStatus.values)
+                  DropdownMenuItem(value: value, child: Text(value.label)),
+              ],
+              onChanged: statusChanged,
+            ),
+          ),
+          Semantics(
+            label: '$eligibleCount eligible Bills for Sales Register export',
+            child: SpeedyStatusChip(
+              label: exportLoading
+                  ? 'Checking Bills…'
+                  : '$eligibleCount export eligible',
+              kind: SpeedyStatusKind.neutral,
+              icon: Icons.table_view_outlined,
+            ),
+          ),
+          SpeedyButton.secondary(
+            key: const Key('export-sales-register'),
+            label: exportLoading ? 'Preparing…' : 'Export Sales Register',
+            icon: Icons.download_outlined,
+            onPressed: onExport,
+          ),
+          IconButton(
+            key: const Key('refresh-transactions'),
+            tooltip: 'Refresh Transactions',
+            onPressed: onRefresh,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+class _TransactionList extends StatelessWidget {
+  const _TransactionList({required this.transactions, required this.onOpen});
+
+  final List<DocumentTransaction> transactions;
+  final ValueChanged<DocumentTransaction> onOpen;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      const _TransactionListHeader(),
+      Expanded(
+        child: ListView.builder(
+          itemCount: transactions.length,
+          itemBuilder: (context, index) {
+            final transaction = transactions[index];
+            final bill = transaction.bill;
+            return TransactionRow(
+              key: ValueKey('transaction-${transaction.sourceId}'),
+              data: TransactionRowData(
+                partyName: transaction.partyName,
+                challanNumber: '${transaction.documentNumber}',
+                billNumber: bill == null ? null : '${bill.documentNumber}',
+                date: transaction.displayDate.toLocal(),
+                status: transaction.status,
+                totalTaka: transaction.totalTaka,
+                totalMetres: transaction.totalMetres,
+                rate: bill?.rate?.formatted,
+                finalAmount: bill?.calculation == null
+                    ? null
+                    : formatPaise(bill!.calculation!.finalAmountPaise),
+              ),
+              onTap: () => onOpen(transaction),
+            );
+          },
         ),
       ),
-    );
-  }
+    ],
+  );
+}
 
-  String _initials(String value) {
-    final words = value
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((item) => item.isNotEmpty);
-    final result = words.take(2).map((item) => item[0].toUpperCase()).join();
-    return result.isEmpty ? '?' : result;
-  }
+class _TransactionListHeader extends StatelessWidget {
+  const _TransactionListHeader();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: 36,
+    padding: const EdgeInsets.symmetric(horizontal: SpeedySpacing.md),
+    color: Theme.of(context).colorScheme.surfaceContainerLow,
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            'TRANSACTION',
+            style: Theme.of(context).textTheme.labelSmall,
+          ),
+        ),
+        Text('OPEN', style: Theme.of(context).textTheme.labelSmall),
+      ],
+    ),
+  );
+}
+
+String _currentIndianFinancialYear(DateTime now) {
+  final start = now.month >= DateTime.april ? now.year : now.year - 1;
+  final end = ((start + 1) % 100).toString().padLeft(2, '0');
+  return '$start-$end';
 }
