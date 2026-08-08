@@ -24,9 +24,20 @@ void main() {
 
   test('Draft allows missing Rate but finalisation requires it', () {
     expect(validation.validateDraft(draft()), isEmpty);
-    expect(validation.validateForFinalisation(draft()), contains('rate'));
     expect(
-      validation.validateForFinalisation(draft(rate: ExactRate.parse('26.50'))),
+      validation.validateForFinalisation(
+        draft(),
+        gstRateBasisPoints: 500,
+        sellerStateCode: '24',
+      ),
+      contains('rate'),
+    );
+    expect(
+      validation.validateForFinalisation(
+        draft(rate: ExactRate.parse('26.50')),
+        gstRateBasisPoints: 500,
+        sellerStateCode: '24',
+      ),
       isEmpty,
     );
   });
@@ -50,6 +61,33 @@ void main() {
           )
           .keys,
       containsAll({'placeOfSupplyState', 'placeOfSupplyStateCode', 'remark'}),
+    );
+  });
+
+  test('v1.0 tax policy accepts only same-state 5% GST', () {
+    expect(
+      validation.validateV1TaxPolicy(
+        gstRateBasisPoints: 500,
+        sellerStateCode: '24',
+        placeOfSupplyStateCode: '24',
+      ),
+      isEmpty,
+    );
+    expect(
+      validation.validateV1TaxPolicy(
+        gstRateBasisPoints: 500,
+        sellerStateCode: '24',
+        placeOfSupplyStateCode: '27',
+      ),
+      contains('placeOfSupplyStateCode'),
+    );
+    expect(
+      validation.validateV1TaxPolicy(
+        gstRateBasisPoints: 1200,
+        sellerStateCode: '24',
+        placeOfSupplyStateCode: '24',
+      ),
+      contains('gstRate'),
     );
   });
 }

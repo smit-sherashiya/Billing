@@ -8,6 +8,7 @@ import 'package:dreamt_billing/features/bills/data/drift_bill_repository.dart';
 import 'package:dreamt_billing/features/bills/domain/bill.dart';
 import 'package:dreamt_billing/features/bills/domain/bill_calculator.dart';
 import 'package:dreamt_billing/features/bills/domain/bill_pdf_service.dart';
+import 'package:dreamt_billing/features/bills/domain/bill_validation_service.dart';
 import 'package:dreamt_billing/features/challans/data/drift_challan_repository.dart';
 import 'package:dreamt_billing/features/challans/application/challan_application_service.dart';
 import 'package:dreamt_billing/features/challans/domain/challan.dart';
@@ -49,6 +50,9 @@ void main() {
     String token = 'challan',
     String? remark = 'Initial Challan Remark',
     int takaCount = 2,
+    String partyState = 'Gujarat',
+    String partyStateCode = '24',
+    int gstRateBasisPoints = 500,
   }) {
     return challans.create(
       testChallanDraft(
@@ -56,6 +60,9 @@ void main() {
         qualityId: qualityId,
         remarks: remark,
         takaCount: takaCount,
+        partyState: partyState,
+        partyStateCode: partyStateCode,
+        gstRateBasisPoints: gstRateBasisPoints,
       ),
       saveToken: token,
     );
@@ -133,7 +140,103 @@ void main() {
     expect(finalised.status, BillStatus.finalised);
     expect(repeated.currentRevision, finalised.currentRevision);
     expect(finalised.calculation, isNotNull);
+    expect(finalised.quality.gstRateBasisPoints, 500);
+    expect(finalised.calculation!.cgstPaise, 245);
+    expect(finalised.calculation!.sgstPaise, 245);
+    expect(finalised.calculation!.igstPaise, 0);
     expect((await challans.getById(challan.id))!.status, ChallanStatus.billed);
+    expect(await bills.listRevisions(finalised.id), hasLength(2));
+  });
+
+  test('interstate Bill cannot be created or finalised', () async {
+    final interstateChallan = await savedChallan(
+      token: 'interstate-create',
+      partyState: 'Maharashtra',
+      partyStateCode: '27',
+    );
+
+    expect(
+      () => bills.getOrCreateDraft(interstateChallan),
+      throwsA(
+        isA<BillValidationException>().having(
+          (error) => error.errors,
+          'errors',
+          contains('placeOfSupplyStateCode'),
+        ),
+      ),
+    );
+    expect(await database.select(database.bills).get(), isEmpty);
+
+    final sameStateChallan = await savedChallan(token: 'interstate-finalise');
+    final draft = await bills.getOrCreateDraft(sameStateChallan);
+    expect(
+      () => bills.finalise(draft.id, billDraft(stateCode: '27')),
+      throwsA(
+        isA<BillValidationException>().having(
+          (error) => error.errors,
+          'errors',
+          contains('placeOfSupplyStateCode'),
+        ),
+      ),
+    );
+    expect((await bills.getById(draft.id))!.status, BillStatus.draft);
+    expect(
+      (await challans.getById(sameStateChallan.id))!.status,
+      ChallanStatus.billPending,
+    );
+  });
+
+  test('non-5% Quality snapshot cannot create a v1.0 Bill', () async {
+    final challan = await savedChallan(
+      token: 'unsupported-gst',
+      gstRateBasisPoints: 1200,
+    );
+
+    expect(
+      () => bills.getOrCreateDraft(challan),
+      throwsA(
+        isA<BillValidationException>().having(
+          (error) => error.errors,
+          'errors',
+          contains('gstRate'),
+        ),
+      ),
+    );
+    expect(await database.select(database.bills).get(), isEmpty);
+  });
+
+  test('unsupported legacy IGST values are rejected without rewrite', () async {
+    final challan = await savedChallan(token: 'legacy-igst');
+    final draft = await bills.getOrCreateDraft(challan);
+    final finalised = await bills.finalise(draft.id, billDraft());
+    final originalTax = finalised.calculation!.totalTaxPaise;
+
+    await database.customStatement(
+      '''
+      UPDATE bills
+      SET cgst_paise = 0, sgst_paise = 0, igst_paise = ?
+      WHERE id = ?
+      ''',
+      [originalTax, finalised.id],
+    );
+
+    expect(
+      () => bills.update(finalised.id, billDraft(rate: '27.00')),
+      throwsA(
+        isA<BillValidationException>().having(
+          (error) => error.errors,
+          'errors',
+          contains('taxCalculation'),
+        ),
+      ),
+    );
+
+    final preserved = (await bills.getById(finalised.id))!;
+    expect(preserved.rate!.paisePerMetre, 2650);
+    expect(preserved.calculation!.cgstPaise, 0);
+    expect(preserved.calculation!.sgstPaise, 0);
+    expect(preserved.calculation!.igstPaise, originalTax);
+    expect(preserved.currentRevision, finalised.currentRevision);
     expect(await bills.listRevisions(finalised.id), hasLength(2));
   });
 

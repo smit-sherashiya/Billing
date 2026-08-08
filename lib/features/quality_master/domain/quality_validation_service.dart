@@ -1,6 +1,7 @@
 import 'quality.dart';
 
 class QualityValidationService {
+  static const approvedGstRateBasisPoints = 500;
   static final _hsnPattern = RegExp(r'^[A-Z0-9]{4,8}$');
   static final _unitPattern = RegExp(r'^[A-Z][A-Z0-9 ]{0,9}$');
 
@@ -18,8 +19,10 @@ class QualityValidationService {
     if (!_unitPattern.hasMatch(details.unit)) {
       errors['unit'] = 'Enter a valid unit such as MTR.';
     }
-    if (details.gstRateBasisPoints < 0 || details.gstRateBasisPoints > 10000) {
-      errors['gstRate'] = 'GST percentage must be between 0 and 100.';
+    if (details.gstRateBasisPoints != approvedGstRateBasisPoints) {
+      errors['gstRate'] =
+          'SpeedyBill v1.0 supports only 5% GST '
+          '(CGST 2.5% + SGST 2.5%).';
     }
     return errors;
   }

@@ -2,25 +2,42 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dreamt_billing/features/bills/data/local_bill_pdf_service.dart';
+import 'package:dreamt_billing/features/bills/domain/bill_validation_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers/bill_test_data.dart';
 
 void main() {
-  test('same-state and interstate Bills are exactly one A4 page', () async {
+  test('same-state Bill is exactly one A4 page without IGST', () async {
     final service = LocalBillPdfService();
-    for (final bill in [testBill(), testBill(interstate: true)]) {
-      final bytes = await service.buildPdf(bill);
-      final source = latin1.decode(bytes, allowInvalid: true);
-      expect(RegExp(r'/Type\s*/Page\b').allMatches(source), hasLength(1));
-      expect(
-        RegExp(
-          r'/MediaBox\s*\[0 0 595\.2755[0-9]* 841\.8897[0-9]*\]',
-        ).hasMatch(source),
-        isTrue,
-      );
-      expect(source, isNot(contains('SpeedyBill')));
-    }
+    final bytes = await service.buildPdf(testBill());
+    final source = latin1.decode(bytes, allowInvalid: true);
+    expect(RegExp(r'/Type\s*/Page\b').allMatches(source), hasLength(1));
+    expect(
+      RegExp(
+        r'/MediaBox\s*\[0 0 595\.2755[0-9]* 841\.8897[0-9]*\]',
+      ).hasMatch(source),
+      isTrue,
+    );
+    expect(source, isNot(contains('SpeedyBill')));
+    expect(source, isNot(contains('IGST')));
+  });
+
+  test('legacy interstate Bill cannot generate a v1.0 PDF', () async {
+    await expectLater(
+      LocalBillPdfService().buildPdf(testBill(interstate: true)),
+      throwsA(isA<BillValidationException>()),
+    );
+  });
+
+  test('an existing legacy IGST PDF cannot be printed', () async {
+    await expectLater(
+      PrintingBillPrintService().printPdf(
+        testBill(interstate: true),
+        'legacy-igst.pdf',
+      ),
+      throwsA(isA<BillValidationException>()),
+    );
   });
 
   test(

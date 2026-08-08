@@ -12,7 +12,6 @@ void main() {
     final service = LocalBillPdfService();
     final fixtures = {
       'bill_reference_same_state.pdf': testBill(),
-      'bill_interstate_igst.pdf': testBill(interstate: true),
       'bill_long_content.pdf': testBill(longContent: true),
       'bill_finalised_edited_r003.pdf': testBill(
         longContent: true,

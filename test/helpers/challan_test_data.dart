@@ -33,7 +33,11 @@ CompanySnapshot testCompanySnapshot({
   );
 }
 
-PartySnapshot testPartySnapshot({String partyName = 'Aarav Textiles'}) {
+PartySnapshot testPartySnapshot({
+  String partyName = 'Aarav Textiles',
+  String billingState = 'Gujarat',
+  String billingStateCode = '24',
+}) {
   return PartySnapshot(
     partyName: partyName,
     contactPersonName: 'Aarav Shah',
@@ -41,8 +45,8 @@ PartySnapshot testPartySnapshot({String partyName = 'Aarav Textiles'}) {
     email: 'aarav@example.com',
     billingAddressLine1: '20 Fabric House',
     billingCity: 'Surat',
-    billingState: 'Gujarat',
-    billingStateCode: '24',
+    billingState: billingState,
+    billingStateCode: billingStateCode,
     billingPinCode: '395003',
     shippingSameAsBilling: true,
     gstRegistered: true,
@@ -54,13 +58,14 @@ PartySnapshot testPartySnapshot({String partyName = 'Aarav Textiles'}) {
 QualitySnapshot testQualitySnapshot({
   int qualityId = 1,
   String qualityName = 'MOSS MELO JEQARD BORDAR',
+  int gstRateBasisPoints = 500,
 }) {
   return QualitySnapshot(
     qualityId: qualityId,
     qualityName: qualityName,
     hsnSac: '5407',
     unit: 'MTR',
-    gstRateBasisPoints: 500,
+    gstRateBasisPoints: gstRateBasisPoints,
   );
 }
 
@@ -91,7 +96,10 @@ ChallanDraft testChallanDraft({
   String? remarks = 'Handle with care',
   BrokerSnapshot? broker,
   String partyName = 'Aarav Textiles',
+  String partyState = 'Gujarat',
+  String partyStateCode = '24',
   String qualityName = 'MOSS MELO JEQARD BORDAR',
+  int gstRateBasisPoints = 500,
   CompanySnapshot? company,
 }) {
   return ChallanDraft(
@@ -99,11 +107,16 @@ ChallanDraft testChallanDraft({
     challanDate: DateTime.utc(2026, 8, 1),
     company: company ?? testCompanySnapshot(),
     partyId: partyId,
-    party: testPartySnapshot(partyName: partyName),
+    party: testPartySnapshot(
+      partyName: partyName,
+      billingState: partyState,
+      billingStateCode: partyStateCode,
+    ),
     broker: broker ?? BrokerSnapshot.direct(),
     quality: testQualitySnapshot(
       qualityId: qualityId,
       qualityName: qualityName,
+      gstRateBasisPoints: gstRateBasisPoints,
     ),
     takaEntries: testTakaEntries(takaCount),
     remarks: remarks,

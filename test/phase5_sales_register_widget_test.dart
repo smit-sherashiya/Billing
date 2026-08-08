@@ -92,7 +92,7 @@ void main() {
   ) async {
     final fixture = await _fixture();
     addTearDown(fixture.database.close);
-    final bill = await fixture.createFinalBill(interstate: true);
+    final bill = await fixture.createLegacyInterstateBill();
 
     await _pump(tester, fixture);
     await tester.tap(find.byKey(const Key('export-sales-register')));
@@ -100,7 +100,7 @@ void main() {
 
     expect(find.text('Sales Register export blocked'), findsOneWidget);
     expect(find.textContaining('Bill ${bill.documentNumber}:'), findsOneWidget);
-    expect(find.textContaining('has no IGST'), findsOneWidget);
+    expect(find.textContaining('contains IGST'), findsOneWidget);
     expect(fixture.files.chooseCalls, 0);
   });
 }
@@ -150,10 +150,10 @@ class _WidgetFixture {
   final int qualityId;
   final files = _WidgetFileService();
 
-  Future<Bill> createFinalBill({bool interstate = false}) async {
+  Future<Bill> createFinalBill() async {
     final challan = await DriftChallanRepository(database).create(
       testChallanDraft(partyId: partyId, qualityId: qualityId),
-      saveToken: 'phase5-widget-${interstate ? 'igst' : 'cgst'}',
+      saveToken: 'phase5-widget-cgst',
     );
     final repository = DriftBillRepository(database);
     final draft = await repository.getOrCreateDraft(challan);
@@ -164,11 +164,55 @@ class _WidgetFixture {
         supplyDate: challan.challanDate,
         dueDays: 30,
         rate: ExactRate.parse('26.50'),
-        placeOfSupplyState: interstate ? 'Maharashtra' : 'Gujarat',
-        placeOfSupplyStateCode: interstate ? '27' : '24',
+        placeOfSupplyState: 'Gujarat',
+        placeOfSupplyStateCode: '24',
         remark: 'Sales Register widget test',
       ),
     );
+  }
+
+  Future<Bill> createLegacyInterstateBill() async {
+    final bill = await createFinalBill();
+    final calculation = const BillCalculator().calculate(
+      totalMetresHundredths: bill.totalMetresHundredths,
+      ratePaisePerMetre: bill.rate!.paisePerMetre,
+      gstRateBasisPoints: bill.quality.gstRateBasisPoints,
+      sellerStateCode: bill.company.stateCode,
+      placeOfSupplyStateCode: '27',
+    );
+
+    // Simulate unsupported historical data without reopening an IGST creation
+    // path in the product repository.
+    await database.customStatement(
+      '''
+      UPDATE bills
+      SET place_of_supply_state = ?,
+          place_of_supply_state_code = ?,
+          cgst_paise = ?,
+          sgst_paise = ?,
+          igst_paise = ?,
+          pre_round_total_paise = ?,
+          round_off_paise = ?,
+          final_amount_paise = ?,
+          amount_in_words = ?,
+          sale_average_rate_millis = ?
+      WHERE id = ?
+      ''',
+      [
+        'Maharashtra',
+        '27',
+        calculation.cgstPaise,
+        calculation.sgstPaise,
+        calculation.igstPaise,
+        calculation.preRoundTotalPaise,
+        calculation.roundOffPaise,
+        calculation.finalAmountPaise,
+        calculation.amountInWords,
+        calculation.saleAverageRateMillis,
+        bill.id,
+      ],
+    );
+    return (await DriftBillRepository(database).getById(bill.id))!;
   }
 }
 

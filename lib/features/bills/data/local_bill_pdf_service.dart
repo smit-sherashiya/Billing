@@ -11,6 +11,7 @@ import '../../../core/services/document_pdf_storage_service.dart';
 import '../domain/bill.dart';
 import '../domain/bill_calculator.dart';
 import '../domain/bill_pdf_service.dart';
+import '../domain/bill_validation_service.dart';
 
 class LocalBillPdfService implements BillPdfService {
   LocalBillPdfService({
@@ -36,6 +37,10 @@ class LocalBillPdfService implements BillPdfService {
 
   @override
   Future<Uint8List> buildPdf(Bill bill) async {
+    final taxErrors = const BillValidationService().validatePersistedTaxPolicy(
+      bill,
+    );
+    if (taxErrors.isNotEmpty) throw BillValidationException(taxErrors);
     final calculation = bill.calculation;
     final rate = bill.rate;
     if (calculation == null || rate == null) {
@@ -303,20 +308,8 @@ class LocalBillPdfService implements BillPdfService {
                           'Taxable Amount',
                           calculation.taxableAmountPaise,
                         ),
-                        if (calculation.igstPaise == 0) ...[
-                          _amountRow(
-                            'CGST ${_halfGst(bill.quality.gstRateBasisPoints)}',
-                            calculation.cgstPaise,
-                          ),
-                          _amountRow(
-                            'SGST ${_halfGst(bill.quality.gstRateBasisPoints)}',
-                            calculation.sgstPaise,
-                          ),
-                        ] else
-                          _amountRow(
-                            'IGST ${_gst(bill.quality.gstRateBasisPoints)}',
-                            calculation.igstPaise,
-                          ),
+                        _amountRow('CGST 2.5%', calculation.cgstPaise),
+                        _amountRow('SGST 2.5%', calculation.sgstPaise),
                         _amountRow(
                           'Pre-Round Total',
                           calculation.preRoundTotalPaise,
@@ -622,35 +615,15 @@ class LocalBillPdfService implements BillPdfService {
   String _date(DateTime date) =>
       '${date.day.toString().padLeft(2, '0')}/'
       '${date.month.toString().padLeft(2, '0')}/${date.year}';
-
-  String _gst(int basisPoints) => '${_percent(basisPoints)}%';
-  String _halfGst(int basisPoints) => '${_percentHalf(basisPoints)}%';
-
-  String _percent(int basisPoints) {
-    final whole = basisPoints ~/ 100;
-    final fraction = basisPoints % 100;
-    return fraction == 0
-        ? '$whole'
-        : '$whole.${fraction.toString().padLeft(2, '0')}'.replaceFirst(
-            RegExp(r'0+$'),
-            '',
-          );
-  }
-
-  String _percentHalf(int basisPoints) {
-    final thousandths = basisPoints * 5;
-    final whole = thousandths ~/ 1000;
-    final fraction = (thousandths % 1000).toString().padLeft(3, '0');
-    return '$whole.${fraction.replaceFirst(RegExp(r'0+$'), '')}'.replaceFirst(
-      RegExp(r'\.$'),
-      '',
-    );
-  }
 }
 
 class PrintingBillPrintService implements BillPrintService {
   @override
   Future<void> printPdf(Bill bill, String filePath) async {
+    final taxErrors = const BillValidationService().validatePersistedTaxPolicy(
+      bill,
+    );
+    if (taxErrors.isNotEmpty) throw BillValidationException(taxErrors);
     final file = File(filePath);
     if (!await file.exists()) {
       throw FileSystemException('The Bill PDF is unavailable.', filePath);

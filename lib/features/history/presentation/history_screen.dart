@@ -9,6 +9,7 @@ import '../../../app/providers.dart';
 import '../../../shared/presentation/desktop_shell.dart';
 import '../../../shared/presentation/intentional_empty_state.dart';
 import '../../bills/domain/bill.dart';
+import '../../bills/domain/bill_validation_service.dart';
 import '../../challans/domain/challan.dart';
 import '../../transactions/domain/document_transaction.dart';
 import 'history_row.dart';
@@ -109,6 +110,12 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   Future<void> _print(DocumentTransaction transaction) async {
     final bill = transaction.bill;
     if (bill != null && bill.status != BillStatus.draft) {
+      final taxErrors = const BillValidationService()
+          .validatePersistedTaxPolicy(bill);
+      if (taxErrors.isNotEmpty) {
+        _message(taxErrors.values.join(' '));
+        return;
+      }
       var current = bill;
       if (current.currentPdfPath == null ||
           !await File(current.currentPdfPath!).exists()) {
@@ -146,6 +153,12 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   Future<void> _regenerate(DocumentTransaction transaction) async {
     final bill = transaction.bill;
     if (bill != null && bill.status != BillStatus.draft) {
+      final taxErrors = const BillValidationService()
+          .validatePersistedTaxPolicy(bill);
+      if (taxErrors.isNotEmpty) {
+        _message(taxErrors.values.join(' '));
+        return;
+      }
       final outcome = await ref
           .read(billApplicationServiceProvider)
           .regeneratePdf(bill.id);

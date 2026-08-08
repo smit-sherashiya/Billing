@@ -179,9 +179,18 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
       return errors;
     }
     final validation = ref.read(billValidationServiceProvider);
+    final bill = _bill!;
     return finalise
-        ? validation.validateForFinalisation(draft)
-        : validation.validateDraft(draft);
+        ? validation.validateForFinalisation(
+            draft,
+            gstRateBasisPoints: bill.quality.gstRateBasisPoints,
+            sellerStateCode: bill.company.stateCode,
+          )
+        : validation.validateForSave(
+            draft,
+            gstRateBasisPoints: bill.quality.gstRateBasisPoints,
+            sellerStateCode: bill.company.stateCode,
+          );
   }
 
   void _editOrDone() {
@@ -418,12 +427,19 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
 
   bool get _canPrint =>
       _bill?.status == BillStatus.finalised &&
+      _taxSupported &&
       !_editing &&
       !_dirty &&
       !_pdfFailed &&
       !_saving &&
       !_printing &&
       _latestPdfPath != null;
+
+  bool get _taxSupported {
+    final bill = _bill;
+    return bill != null &&
+        const BillValidationService().validatePersistedTaxPolicy(bill).isEmpty;
+  }
 
   DocumentSaveState get _saveState {
     if (_saving) return DocumentSaveState.saving;
@@ -441,20 +457,37 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
     }
     final draft = _draft();
     BillCalculation? calculation;
-    if (draft?.rate != null &&
+    String? taxPolicyError;
+    final persistedTaxErrors = ref
+        .read(billValidationServiceProvider)
+        .validatePersistedTaxPolicy(bill);
+    if (persistedTaxErrors.isNotEmpty) {
+      taxPolicyError = persistedTaxErrors.values.join(' ');
+    } else if (draft?.rate != null &&
         RegExp(r'^[0-9]{2}$').hasMatch(draft!.placeOfSupplyStateCode.trim())) {
-      try {
-        calculation = ref
-            .read(billCalculatorProvider)
-            .calculate(
-              totalMetresHundredths: bill.totalMetresHundredths,
-              ratePaisePerMetre: draft.rate!.paisePerMetre,
-              gstRateBasisPoints: bill.quality.gstRateBasisPoints,
-              sellerStateCode: bill.company.stateCode,
-              placeOfSupplyStateCode: draft.placeOfSupplyStateCode.trim(),
-            );
-      } on Object {
-        calculation = null;
+      final taxErrors = ref
+          .read(billValidationServiceProvider)
+          .validateV1TaxPolicy(
+            gstRateBasisPoints: bill.quality.gstRateBasisPoints,
+            sellerStateCode: bill.company.stateCode,
+            placeOfSupplyStateCode: draft.placeOfSupplyStateCode,
+          );
+      if (taxErrors.isEmpty) {
+        try {
+          calculation = ref
+              .read(billCalculatorProvider)
+              .calculate(
+                totalMetresHundredths: bill.totalMetresHundredths,
+                ratePaisePerMetre: draft.rate!.paisePerMetre,
+                gstRateBasisPoints: bill.quality.gstRateBasisPoints,
+                sellerStateCode: bill.company.stateCode,
+                placeOfSupplyStateCode: draft.placeOfSupplyStateCode.trim(),
+              );
+        } on Object {
+          calculation = null;
+        }
+      } else {
+        taxPolicyError = taxErrors.values.join(' ');
       }
     }
     return Column(
@@ -560,30 +593,15 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
                                   ),
                                 ),
                               ),
-                              SizedBox(
+                              _readOnly(
+                                'Place of Supply state',
+                                _placeState.text,
                                 width: width,
-                                child: TextField(
-                                  controller: _placeState,
-                                  enabled: _editing,
-                                  decoration: InputDecoration(
-                                    labelText: 'Place of Supply state',
-                                    errorText: _errors['placeOfSupplyState'],
-                                  ),
-                                ),
                               ),
-                              SizedBox(
+                              _readOnly(
+                                'Place of Supply state code',
+                                _placeStateCode.text,
                                 width: width,
-                                child: TextField(
-                                  controller: _placeStateCode,
-                                  enabled: _editing,
-                                  maxLength: 2,
-                                  decoration: InputDecoration(
-                                    labelText: 'Place of Supply state code',
-                                    counterText: '',
-                                    errorText:
-                                        _errors['placeOfSupplyStateCode'],
-                                  ),
-                                ),
                               ),
                               SizedBox(
                                 width: constraints.maxWidth,
@@ -606,8 +624,13 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    _calculationCard(context, calculation),
+                    _calculationCard(
+                      context,
+                      calculation,
+                      taxPolicyError: taxPolicyError,
+                    ),
                     if (bill.status == BillStatus.finalised &&
+                        _taxSupported &&
                         _latestPdfPath != null) ...[
                       const SizedBox(height: 18),
                       _pdfPathPanel(context),
@@ -729,15 +752,19 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
     ),
   );
 
-  Widget _calculationCard(BuildContext context, BillCalculation? calculation) {
+  Widget _calculationCard(
+    BuildContext context,
+    BillCalculation? calculation, {
+    String? taxPolicyError,
+  }) {
     if (calculation == null) {
-      return const Card(
+      return Card(
         margin: EdgeInsets.zero,
         child: Padding(
-          padding: EdgeInsets.all(18),
+          padding: const EdgeInsets.all(18),
           child: Text(
-            'Enter a valid Rate and Place of Supply state code to preview '
-            'the exact Bill calculation.',
+            taxPolicyError ??
+                'Enter a valid Rate to preview the exact Bill calculation.',
           ),
         ),
       );
@@ -751,11 +778,8 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
           runSpacing: 12,
           children: [
             _amount('Taxable', calculation.taxableAmountPaise),
-            if (calculation.igstPaise == 0) ...[
-              _amount('CGST', calculation.cgstPaise),
-              _amount('SGST', calculation.sgstPaise),
-            ] else
-              _amount('IGST', calculation.igstPaise),
+            _amount('CGST 2.5%', calculation.cgstPaise),
+            _amount('SGST 2.5%', calculation.sgstPaise),
             _amount('Pre-Round', calculation.preRoundTotalPaise),
             _amount('Round-Off', calculation.roundOffPaise),
             _amount('Final Amount', calculation.finalAmountPaise, bold: true),

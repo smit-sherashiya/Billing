@@ -3,6 +3,7 @@ import 'package:dreamt_billing/core/models/active_status_filter.dart';
 import 'package:dreamt_billing/features/quality_master/data/drift_quality_repository.dart';
 import 'package:dreamt_billing/features/quality_master/domain/quality.dart';
 import 'package:dreamt_billing/features/quality_master/domain/quality_duplicate_detector.dart';
+import 'package:dreamt_billing/features/quality_master/domain/quality_validation_service.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -59,16 +60,28 @@ void main() {
     );
     expect((await repository.list(query: 'cotton')).single.id, added.id);
 
-    final edited = await repository.update(
-      added.id,
-      const QualityDetails(
-        qualityName: 'Cotton Jacquard Premium',
-        hsnSac: '5208',
-        unit: 'MTR',
-        gstRateBasisPoints: 1200,
+    expect(
+      () => repository.update(
+        added.id,
+        const QualityDetails(
+          qualityName: 'Cotton Jacquard Premium',
+          hsnSac: '5208',
+          unit: 'MTR',
+          gstRateBasisPoints: 1200,
+        ),
+      ),
+      throwsA(
+        isA<QualityValidationException>().having(
+          (error) => error.errors,
+          'errors',
+          contains('gstRate'),
+        ),
       ),
     );
-    expect(edited.details.gstRateBasisPoints, 1200);
+    expect(
+      (await repository.getById(added.id))!.details.gstRateBasisPoints,
+      500,
+    );
 
     await repository.setActive(added.id, false);
     expect(

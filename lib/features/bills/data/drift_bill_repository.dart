@@ -33,14 +33,27 @@ class DriftBillRepository implements BillRepository {
     final existing = await getByChallanId(challan.id);
     if (existing != null) return existing;
 
+    final state = challan.party.billingState?.trim();
+    final stateCode = challan.party.billingStateCode?.trim();
+    final placeOfSupplyState = state?.isNotEmpty == true
+        ? state!
+        : challan.company.state;
+    final placeOfSupplyStateCode = stateCode?.isNotEmpty == true
+        ? stateCode!
+        : challan.company.stateCode;
+    final taxErrors = _validationService.validateV1TaxPolicy(
+      gstRateBasisPoints: challan.quality.gstRateBasisPoints,
+      sellerStateCode: challan.company.stateCode,
+      placeOfSupplyStateCode: placeOfSupplyStateCode,
+    );
+    if (taxErrors.isNotEmpty) throw BillValidationException(taxErrors);
+
     try {
       return await _database.transaction(() async {
         final raced = await getByChallanId(challan.id);
         if (raced != null) return raced;
         final now = _clock().toUtc();
         final company = await _enrichLegacyCompany(challan.company);
-        final state = challan.party.billingState?.trim();
-        final stateCode = challan.party.billingStateCode?.trim();
         final id = await _database
             .into(_database.bills)
             .insert(
@@ -65,12 +78,8 @@ class DriftBillRepository implements BillRepository {
                 supplyDate: _date(challan.challanDate),
                 dueDays: 0,
                 dueDate: _date(challan.challanDate),
-                placeOfSupplyState: state?.isNotEmpty == true
-                    ? state!
-                    : company.state,
-                placeOfSupplyStateCode: stateCode?.isNotEmpty == true
-                    ? stateCode!
-                    : company.stateCode,
+                placeOfSupplyState: placeOfSupplyState,
+                placeOfSupplyStateCode: placeOfSupplyStateCode,
                 billRemark: Value(_clean(challan.remarks)),
                 createdAt: now,
                 updatedAt: now,
@@ -121,11 +130,6 @@ class DriftBillRepository implements BillRepository {
 
   Future<Bill> _save(int id, BillDraft raw, {required _SaveMode mode}) async {
     final draft = raw.normalized();
-    final errors = mode == _SaveMode.finalise
-        ? _validationService.validateForFinalisation(draft)
-        : _validationService.validateDraft(draft);
-    if (errors.isNotEmpty) throw BillValidationException(errors);
-
     return _database.transaction(() async {
       final existing = await getById(id);
       if (existing == null) throw StateError('Bill $id was not found.');
@@ -135,6 +139,21 @@ class DriftBillRepository implements BillRepository {
       if (mode == _SaveMode.draft && existing.status != BillStatus.draft) {
         throw StateError('A finalised Bill must use the confirmed edit flow.');
       }
+      final errors = _validationService.validatePersistedTaxPolicy(existing);
+      errors.addAll(
+        mode == _SaveMode.finalise
+            ? _validationService.validateForFinalisation(
+                draft,
+                gstRateBasisPoints: existing.quality.gstRateBasisPoints,
+                sellerStateCode: existing.company.stateCode,
+              )
+            : _validationService.validateForSave(
+                draft,
+                gstRateBasisPoints: existing.quality.gstRateBasisPoints,
+                sellerStateCode: existing.company.stateCode,
+              ),
+      );
+      if (errors.isNotEmpty) throw BillValidationException(errors);
       if (mode == _SaveMode.finalise &&
           existing.status == BillStatus.finalised) {
         return existing;
@@ -226,6 +245,15 @@ class DriftBillRepository implements BillRepository {
       }
       final now = _clock().toUtc();
       final company = await _enrichLegacyCompany(challan.company);
+      final taxErrors = _validationService.validatePersistedTaxPolicy(existing)
+        ..addAll(
+          _validationService.validateV1TaxPolicy(
+            gstRateBasisPoints: challan.quality.gstRateBasisPoints,
+            sellerStateCode: company.stateCode,
+            placeOfSupplyStateCode: existing.placeOfSupplyStateCode,
+          ),
+        );
+      if (taxErrors.isNotEmpty) throw BillValidationException(taxErrors);
       final calculation = existing.rate == null
           ? null
           : _calculator.calculate(

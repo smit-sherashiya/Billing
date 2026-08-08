@@ -10,6 +10,7 @@ import '../../../shared/presentation/desktop_shell.dart';
 import '../../../shared/presentation/detail_field.dart';
 import '../domain/bill.dart';
 import '../domain/bill_calculator.dart';
+import '../domain/bill_validation_service.dart';
 
 class BillDetailsScreen extends ConsumerStatefulWidget {
   const BillDetailsScreen({required this.billId, super.key});
@@ -52,6 +53,16 @@ class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
   }
 
   Future<void> _print(Bill bill) async {
+    final taxErrors = const BillValidationService().validatePersistedTaxPolicy(
+      bill,
+    );
+    if (taxErrors.isNotEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(taxErrors.values.join(' '))));
+      return;
+    }
     final path = bill.currentPdfPath;
     if (path == null || !await File(path).exists()) {
       if (!mounted) return;
@@ -121,6 +132,10 @@ class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
   Widget _content(BuildContext context, Bill bill) {
     final calculation = bill.calculation;
     final hasCurrentPdf = bill.currentPdfPath != null;
+    final taxErrors = const BillValidationService().validatePersistedTaxPolicy(
+      bill,
+    );
+    final taxSupported = taxErrors.isEmpty;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(28),
       child: Center(
@@ -205,7 +220,16 @@ class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
                   ),
                 ),
               ),
-              if (calculation != null) ...[
+              if (!taxSupported) ...[
+                const SizedBox(height: 16),
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.error_outline),
+                    title: const Text('Unsupported tax data'),
+                    subtitle: Text(taxErrors.values.join(' ')),
+                  ),
+                ),
+              ] else if (calculation != null) ...[
                 const SizedBox(height: 16),
                 Card(
                   child: Padding(
@@ -215,11 +239,8 @@ class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
                       runSpacing: 12,
                       children: [
                         _amount('Taxable', calculation.taxableAmountPaise),
-                        if (calculation.igstPaise == 0) ...[
-                          _amount('CGST', calculation.cgstPaise),
-                          _amount('SGST', calculation.sgstPaise),
-                        ] else
-                          _amount('IGST', calculation.igstPaise),
+                        _amount('CGST 2.5%', calculation.cgstPaise),
+                        _amount('SGST 2.5%', calculation.sgstPaise),
                         _amount('Round-Off', calculation.roundOffPaise),
                         Text(calculation.amountInWords),
                       ],
@@ -257,13 +278,15 @@ class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
                     ),
                   if (!bill.isDraft)
                     OutlinedButton.icon(
-                      onPressed: !hasCurrentPdf ? null : () => _print(bill),
+                      onPressed: !hasCurrentPdf || !taxSupported
+                          ? null
+                          : () => _print(bill),
                       icon: const Icon(Icons.print_outlined),
                       label: const Text('Print'),
                     ),
                   if (!bill.isDraft)
                     OutlinedButton.icon(
-                      onPressed: _regenerate,
+                      onPressed: taxSupported ? _regenerate : null,
                       icon: const Icon(Icons.refresh_outlined),
                       label: Text(
                         hasCurrentPdf ? 'Regenerate PDF' : 'Retry PDF',
