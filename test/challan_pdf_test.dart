@@ -6,6 +6,7 @@ import 'package:dreamt_billing/features/challans/domain/challan_pdf_service.dart
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers/challan_test_data.dart';
+import 'helpers/image_test_data.dart';
 
 void main() {
   test('PDF uses the saved declaration independently from Remark', () async {
@@ -28,7 +29,7 @@ void main() {
 
   test('adaptive fixtures remain exactly one A4 page', () async {
     final service = LocalChallanPdfService();
-    for (final count in [1, 5, 12, 13, 18, 24, 25, 30, 36, 37, 47, 48]) {
+    for (final count in [1, 5, 12, 13, 18, 24, 25, 30, 35, 36, 37, 47, 48]) {
       final bytes = await service.buildPdf(testChallan(takaCount: count));
       final source = latin1.decode(bytes, allowInvalid: true);
       expect(
@@ -46,8 +47,48 @@ void main() {
     }
   });
 
+  test('empty Remark keeps a printable blank area without a dash', () async {
+    final source = latin1.decode(
+      await LocalChallanPdfService().buildPdf(
+        testChallan(takaCount: 1, remarks: null),
+      ),
+      allowInvalid: true,
+    );
+    final remarkArea = _between(source, '[(REMARK)]', '[(DECLARATION)]');
+
+    expect(remarkArea, isNot(contains('[(-)]')));
+    expect(remarkArea, isNot(contains(r'[(\055)]')));
+  });
+
+  test('PDF loads only the historical logo snapshot asset', () async {
+    final requestedAssetIds = <String?>[];
+    final service = LocalChallanPdfService(
+      assetLoader: (assetId) async {
+        requestedAssetIds.add(assetId);
+        return assetId == 'historical-logo'
+            ? transparentPngBytes(width: 180, height: 72)
+            : null;
+      },
+    );
+
+    final withLogo = latin1.decode(
+      await service.buildPdf(
+        testChallan(takaCount: 1, logoAssetId: 'historical-logo'),
+      ),
+      allowInvalid: true,
+    );
+    final withoutLogo = latin1.decode(
+      await LocalChallanPdfService().buildPdf(testChallan(takaCount: 1)),
+      allowInvalid: true,
+    );
+
+    expect(requestedAssetIds, ['historical-logo']);
+    expect(withLogo, contains('/Subtype/Image'));
+    expect(withoutLogo, isNot(contains('/Subtype/Image')));
+  });
+
   test('adaptive copies retain exact totals and leading-zero taka', () {
-    for (final count in [1, 5, 12, 13, 18, 24, 25, 30, 36, 37, 47, 48]) {
+    for (final count in [1, 5, 12, 13, 18, 24, 25, 30, 35, 36, 37, 47, 48]) {
       final challan = testChallan(takaCount: count);
       final layout = ChallanPdfLayout.fromChallan(challan);
       final expectedBlocks = (count + 11) ~/ 12;
@@ -139,4 +180,12 @@ void main() {
       expect(generated.contentSha256, hasLength(64));
     },
   );
+}
+
+String _between(String source, String start, String end) {
+  final startIndex = source.indexOf(start);
+  final endIndex = source.indexOf(end, startIndex + start.length);
+  expect(startIndex, greaterThanOrEqualTo(0));
+  expect(endIndex, greaterThan(startIndex));
+  return source.substring(startIndex, endIndex);
 }

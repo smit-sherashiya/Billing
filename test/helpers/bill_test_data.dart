@@ -16,6 +16,7 @@ Bill testBill({
   String? logoPath,
   String? logoAssetId,
   String? signaturePath,
+  String? remark = 'Handle with care',
 }) {
   const calculator = BillCalculator();
   final company = testCompanySnapshot(
@@ -120,7 +121,7 @@ Bill testBill({
         ? 'This is the maximum practical Bill Remark used to verify that '
               'long content remains legible and contained within the single '
               'A4 invoice without clipping or overlap.'
-        : 'Handle with care',
+        : remark,
     calculation: calculation,
     createdAt: DateTime.utc(2026, 8, 1),
     updatedAt: DateTime.utc(2026, 8, 1),

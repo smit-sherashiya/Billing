@@ -6,6 +6,7 @@ import 'package:dreamt_billing/features/bills/domain/bill_validation_service.dar
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers/bill_test_data.dart';
+import 'helpers/image_test_data.dart';
 
 void main() {
   test('same-state Bill is exactly one A4 page without IGST', () async {
@@ -22,6 +23,48 @@ void main() {
     expect(source, isNot(contains('SpeedyBill')));
     expect(source, isNot(contains('IGST')));
   });
+
+  test(
+    'empty Bill Remark keeps writing space without printing a dash',
+    () async {
+      final source = latin1.decode(
+        await LocalBillPdfService().buildPdf(testBill(remark: null)),
+        allowInvalid: true,
+      );
+      final remarkArea = _betweenLast(source, '[(Bill)]', '[(Calculation)]');
+
+      expect(remarkArea, isNot(contains('[(-)]')));
+      expect(remarkArea, isNot(contains(r'[(\055)]')));
+    },
+  );
+
+  test(
+    'PDF loads the historical logo snapshot and has a true no-logo layout',
+    () async {
+      final requestedAssetIds = <String?>[];
+      final service = LocalBillPdfService(
+        assetLoader: (assetId) async {
+          if (assetId != null) requestedAssetIds.add(assetId);
+          return assetId == 'historical-logo'
+              ? transparentPngBytes(width: 180, height: 72)
+              : null;
+        },
+      );
+
+      final withLogo = latin1.decode(
+        await service.buildPdf(testBill(logoAssetId: 'historical-logo')),
+        allowInvalid: true,
+      );
+      final withoutLogo = latin1.decode(
+        await LocalBillPdfService().buildPdf(testBill()),
+        allowInvalid: true,
+      );
+
+      expect(requestedAssetIds, ['historical-logo']);
+      expect(withLogo, contains('/Subtype/Image'));
+      expect(withoutLogo, isNot(contains('/Subtype/Image')));
+    },
+  );
 
   test('legacy interstate Bill cannot generate a v1.0 PDF', () async {
     await expectLater(
@@ -56,7 +99,14 @@ void main() {
       expect(bill.company.invoiceTerms, isNotEmpty);
 
       final bytes = await LocalBillPdfService().buildPdf(bill);
-      expect(bytes, isNotEmpty);
+      final source = latin1.decode(bytes, allowInvalid: true);
+      expect(source, contains('[(Taxable)]'));
+      expect(source, contains('[(CGST)]'));
+      expect(source, contains('[(SGST)]'));
+      expect(source, contains('[(FINAL)]'));
+      expect(source, contains('[(Sale)]'));
+      expect(source, isNot(contains('[(Pre-Round)]')));
+      expect(source, isNot(contains('[(Round-Off)]')));
     },
   );
 
@@ -93,4 +143,12 @@ void main() {
       expect(generated.contentSha256, hasLength(64));
     },
   );
+}
+
+String _betweenLast(String source, String start, String end) {
+  final startIndex = source.lastIndexOf(start);
+  final endIndex = source.indexOf(end, startIndex + start.length);
+  expect(startIndex, greaterThanOrEqualTo(0));
+  expect(endIndex, greaterThan(startIndex));
+  return source.substring(startIndex, endIndex);
 }

@@ -133,7 +133,7 @@ class LocalBillPdfService implements BillPdfService {
     final shippingStateCode = party.shippingSameAsBilling
         ? party.billingStateCode
         : party.shippingStateCode;
-    final border = pw.Border.all(color: PdfColors.grey700, width: 0.6);
+    final border = pw.Border.all(color: PdfColors.grey900, width: 0.8);
 
     return pw.Container(
       decoration: pw.BoxDecoration(border: border),
@@ -141,29 +141,33 @@ class LocalBillPdfService implements BillPdfService {
         crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: [
           pw.Container(
-            height: 74,
-            padding: const pw.EdgeInsets.all(7),
+            height: 94,
+            padding: const pw.EdgeInsets.all(8),
             child: pw.Row(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
-                pw.SizedBox(
-                  width: 72,
-                  child: logo == null
-                      ? pw.Center(
-                          child: _fit(
-                            company.displayName,
-                            size: 10,
-                            bold: true,
-                          ),
-                        )
-                      : pw.Image(logo, fit: pw.BoxFit.contain),
-                ),
-                pw.SizedBox(width: 7),
+                if (logo != null) ...[
+                  pw.SizedBox(
+                    width: 72,
+                    height: 64,
+                    child: pw.Image(logo, fit: pw.BoxFit.contain),
+                  ),
+                  pw.SizedBox(width: 8),
+                ],
                 pw.Expanded(
                   child: pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    crossAxisAlignment: logo == null
+                        ? pw.CrossAxisAlignment.center
+                        : pw.CrossAxisAlignment.start,
                     children: [
-                      _fit(company.legalBusinessName, size: 15, bold: true),
+                      _fit(
+                        company.legalBusinessName,
+                        size: 16.5,
+                        bold: true,
+                        alignment: logo == null
+                            ? pw.Alignment.center
+                            : pw.Alignment.centerLeft,
+                      ),
                       _fit(
                         _join([
                           company.addressLine1,
@@ -172,34 +176,69 @@ class LocalBillPdfService implements BillPdfService {
                           company.state,
                           company.pinCode,
                         ]),
-                        size: 7.3,
+                        size: 9,
+                        alignment: logo == null
+                            ? pw.Alignment.center
+                            : pw.Alignment.centerLeft,
                       ),
                       _fit(
                         'Mobile: ${company.mobileNumber}'
                         '${company.email == null ? '' : ' | ${company.email}'}',
-                        size: 7,
+                        size: 8.5,
+                        alignment: logo == null
+                            ? pw.Alignment.center
+                            : pw.Alignment.centerLeft,
                       ),
                       _fit(
                         'GSTIN: ${company.gstin} | PAN: ${company.pan} | '
                         'State: ${company.state} (${company.stateCode})',
-                        size: 7,
+                        size: 8.5,
+                        alignment: logo == null
+                            ? pw.Alignment.center
+                            : pw.Alignment.centerLeft,
                       ),
                     ],
                   ),
                 ),
                 pw.SizedBox(width: 8),
-                pw.SizedBox(
-                  width: 142,
+                pw.Container(
+                  width: 150,
+                  padding: const pw.EdgeInsets.only(left: 8),
+                  decoration: const pw.BoxDecoration(
+                    border: pw.Border(
+                      left: pw.BorderSide(color: PdfColors.grey500, width: 0.6),
+                    ),
+                  ),
                   child: pw.Column(
                     crossAxisAlignment: pw.CrossAxisAlignment.end,
                     children: [
-                      _fit('TAX INVOICE', size: 15, bold: true),
+                      _fit(
+                        'TAX INVOICE',
+                        size: 17,
+                        bold: true,
+                        alignment: pw.Alignment.centerRight,
+                      ),
                       _fit(
                         'Bill No: ${bill.documentNumber}',
-                        size: 9,
+                        size: 9.5,
                         bold: true,
+                        alignment: pw.Alignment.centerRight,
                       ),
-                      _fit('Financial Year: ${bill.financialYear}', size: 7),
+                      _fit(
+                        'Bill Date: ${_date(bill.billDate)}',
+                        size: 9,
+                        alignment: pw.Alignment.centerRight,
+                      ),
+                      _fit(
+                        'Supply Date: ${_date(bill.supplyDate)}',
+                        size: 9,
+                        alignment: pw.Alignment.centerRight,
+                      ),
+                      _fit(
+                        'FY: ${bill.financialYear}',
+                        size: 9,
+                        alignment: pw.Alignment.centerRight,
+                      ),
                     ],
                   ),
                 ),
@@ -208,7 +247,7 @@ class LocalBillPdfService implements BillPdfService {
           ),
           _rule(),
           pw.SizedBox(
-            height: 107,
+            height: 114,
             child: pw.Row(
               crossAxisAlignment: pw.CrossAxisAlignment.stretch,
               children: [
@@ -240,21 +279,19 @@ class LocalBillPdfService implements BillPdfService {
           ),
           _rule(),
           pw.Container(
-            height: 68,
+            height: 58,
             padding: const pw.EdgeInsets.all(6),
             child: pw.Row(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
                 pw.Expanded(
                   child: _detailColumn([
-                    'Bill Date: ${_date(bill.billDate)}',
                     'Challan No: ${bill.documentNumber}',
                     'Challan Date: ${_date(bill.challanDate)}',
                   ]),
                 ),
                 pw.Expanded(
                   child: _detailColumn([
-                    'Supply Date: ${_date(bill.supplyDate)}',
                     'Due Days: ${bill.dueDays}',
                     'Due Date: ${_date(bill.dueDate)}',
                   ]),
@@ -271,7 +308,7 @@ class LocalBillPdfService implements BillPdfService {
           ),
           _itemTable(bill),
           pw.SizedBox(
-            height: 176,
+            height: 160,
             child: pw.Row(
               crossAxisAlignment: pw.CrossAxisAlignment.stretch,
               children: [
@@ -288,11 +325,24 @@ class LocalBillPdfService implements BillPdfService {
                         pw.SizedBox(height: 12),
                         _label('Bill Remark'),
                         pw.SizedBox(height: 3),
-                        pw.Text(
-                          bill.remark ?? '-',
-                          maxLines: 5,
-                          style: const pw.TextStyle(fontSize: 7.2),
-                        ),
+                        if ((bill.remark ?? '').trim().isNotEmpty)
+                          pw.Text(
+                            bill.remark!.trim(),
+                            maxLines: 5,
+                            style: const pw.TextStyle(fontSize: 8.5),
+                          )
+                        else
+                          pw.Container(
+                            height: 34,
+                            decoration: const pw.BoxDecoration(
+                              border: pw.Border(
+                                bottom: pw.BorderSide(
+                                  color: PdfColors.grey400,
+                                  width: 0.4,
+                                ),
+                              ),
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -303,27 +353,23 @@ class LocalBillPdfService implements BillPdfService {
                   child: pw.Padding(
                     padding: const pw.EdgeInsets.all(6),
                     child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                       children: [
+                        _label('Calculation Summary'),
+                        pw.SizedBox(height: 3),
+                        _rule(color: PdfColors.grey400, width: 0.4),
+                        pw.SizedBox(height: 2),
                         _amountRow(
                           'Taxable Amount',
                           calculation.taxableAmountPaise,
                         ),
                         _amountRow('CGST 2.5%', calculation.cgstPaise),
                         _amountRow('SGST 2.5%', calculation.sgstPaise),
-                        _amountRow(
-                          'Pre-Round Total',
-                          calculation.preRoundTotalPaise,
-                        ),
-                        _amountRow(
-                          'Round-Off',
-                          calculation.roundOffPaise,
-                          signed: true,
-                        ),
                         pw.SizedBox(height: 2),
                         pw.Container(
                           padding: const pw.EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 6,
+                            horizontal: 5,
+                            vertical: 7,
                           ),
                           decoration: pw.BoxDecoration(
                             border: pw.Border.all(
@@ -332,10 +378,25 @@ class LocalBillPdfService implements BillPdfService {
                             ),
                             color: PdfColors.grey200,
                           ),
-                          child: _amountRow(
-                            'Final Bill Amount',
-                            calculation.finalAmountPaise,
-                            bold: true,
+                          child: pw.Row(
+                            children: [
+                              pw.Expanded(
+                                child: pw.Text(
+                                  'FINAL BILL AMOUNT',
+                                  style: pw.TextStyle(
+                                    fontSize: 8.8,
+                                    fontWeight: pw.FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                              pw.Text(
+                                'Rs. ${formatPaise(calculation.finalAmountPaise)}',
+                                style: pw.TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: pw.FontWeight.bold,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                         pw.SizedBox(height: 4),
@@ -351,7 +412,8 @@ class LocalBillPdfService implements BillPdfService {
             ),
           ),
           _rule(),
-          pw.Expanded(
+          pw.SizedBox(
+            height: 180,
             child: pw.Row(
               crossAxisAlignment: pw.CrossAxisAlignment.stretch,
               children: [
@@ -366,26 +428,26 @@ class LocalBillPdfService implements BillPdfService {
                         _fit(
                           'Bank: ${company.bankName ?? '-'} | '
                           'A/c Name: ${company.accountHolderName ?? '-'}',
-                          size: 7,
+                          size: 7.6,
                         ),
                         _fit(
                           'A/c No: ${company.accountNumber ?? '-'} | '
                           'IFSC: ${company.ifscCode ?? '-'} | '
                           'Branch: ${company.branch ?? '-'}',
-                          size: 7,
+                          size: 7.6,
                         ),
                         pw.SizedBox(height: 8),
                         _label('Terms and Conditions'),
                         pw.Text(
                           company.invoiceTerms ?? '-',
                           maxLines: 6,
-                          style: const pw.TextStyle(fontSize: 6.6),
+                          style: const pw.TextStyle(fontSize: 7.2),
                         ),
                         pw.Spacer(),
                         pw.Text(
                           'We certify that the particulars shown in this '
                           'invoice are true and correct to the best of our knowledge.',
-                          style: const pw.TextStyle(fontSize: 6.4),
+                          style: const pw.TextStyle(fontSize: 7),
                         ),
                       ],
                     ),
@@ -400,7 +462,7 @@ class LocalBillPdfService implements BillPdfService {
                       children: [
                         _fit(
                           'For ${company.legalBusinessName}',
-                          size: 8,
+                          size: 8.5,
                           bold: true,
                         ),
                         pw.Spacer(),
@@ -412,10 +474,10 @@ class LocalBillPdfService implements BillPdfService {
                         pw.SizedBox(height: 4),
                         _fit(
                           company.authorisedSignatoryName,
-                          size: 7.2,
+                          size: 8,
                           bold: true,
                         ),
-                        _fit('Authorised Signatory', size: 7),
+                        _fit('Authorised Signatory', size: 7.8),
                       ],
                     ),
                   ),
@@ -423,6 +485,7 @@ class LocalBillPdfService implements BillPdfService {
               ],
             ),
           ),
+          pw.SizedBox(height: 16),
         ],
       ),
     );
@@ -442,12 +505,20 @@ class LocalBillPdfService implements BillPdfService {
       child: pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
-          _label(heading),
-          pw.SizedBox(height: 3),
-          _fit(name, size: 8.5, bold: true),
-          pw.Text(address, maxLines: 3, style: const pw.TextStyle(fontSize: 7)),
-          _fit('GSTIN: ${gstin ?? '-'} | PAN: ${pan ?? '-'}', size: 6.8),
-          _fit('State: ${state ?? '-'} | Code: ${stateCode ?? '-'}', size: 6.8),
+          _label(heading.toUpperCase()),
+          pw.SizedBox(height: 4),
+          pw.Text(
+            name,
+            maxLines: 2,
+            style: pw.TextStyle(fontSize: 10.5, fontWeight: pw.FontWeight.bold),
+          ),
+          pw.Text(
+            address,
+            maxLines: 3,
+            style: const pw.TextStyle(fontSize: 8.5),
+          ),
+          _fit('GSTIN: ${gstin ?? '-'} | PAN: ${pan ?? '-'}', size: 8.2),
+          _fit('State: ${state ?? '-'} | Code: ${stateCode ?? '-'}', size: 8.2),
         ],
       ),
     );
@@ -471,54 +542,93 @@ class LocalBillPdfService implements BillPdfService {
         pw.TableRow(
           decoration: const pw.BoxDecoration(color: PdfColors.grey200),
           children: [
-            _cell('Sr.', bold: true),
-            _cell('Description of Goods / Quality', bold: true),
-            _cell('HSN/SAC', bold: true),
-            _cell('Taka', bold: true),
-            _cell('Metres', bold: true),
-            _cell('Unit', bold: true),
-            _cell('Rate', bold: true),
-            _cell('Taxable Amount', bold: true),
+            _cell('Sr.', bold: true, height: 23, fontSize: 9),
+            _cell(
+              'Description of Goods / Quality',
+              bold: true,
+              height: 23,
+              fontSize: 9,
+            ),
+            _cell('HSN/SAC', bold: true, height: 23, fontSize: 9),
+            _cell('Taka', bold: true, height: 23, fontSize: 9),
+            _cell('Metres', bold: true, height: 23, fontSize: 9),
+            _cell('Unit', bold: true, height: 23, fontSize: 9),
+            _cell('Rate', bold: true, height: 23, fontSize: 9),
+            _cell('Taxable Amount', bold: true, height: 23, fontSize: 9),
           ],
         ),
         pw.TableRow(
           children: [
-            _cell('1'),
-            _cell(bill.quality.qualityName),
-            _cell(bill.quality.hsnSac),
-            _cell('${bill.totalTaka}', right: true),
-            _cell(bill.totalMetresFormatted, right: true),
-            _cell(bill.quality.unit),
-            _cell(formatPaise(bill.rate!.paisePerMetre), right: true),
-            _cell(formatPaise(calculation.taxableAmountPaise), right: true),
+            _cell('1', height: 29, fontSize: 9),
+            _cell(
+              bill.quality.qualityName,
+              height: 29,
+              fontSize: 8.5,
+              maxLines: 2,
+            ),
+            _cell(bill.quality.hsnSac, height: 29, fontSize: 9),
+            _cell('${bill.totalTaka}', right: true, height: 29, fontSize: 9),
+            _cell(
+              bill.totalMetresFormatted,
+              right: true,
+              height: 29,
+              fontSize: 9,
+            ),
+            _cell(bill.quality.unit, height: 29, fontSize: 9),
+            _cell(
+              formatPaise(bill.rate!.paisePerMetre),
+              right: true,
+              height: 29,
+              fontSize: 9,
+            ),
+            _cell(
+              formatPaise(calculation.taxableAmountPaise),
+              right: true,
+              height: 29,
+              fontSize: 9,
+            ),
           ],
         ),
         pw.TableRow(
           children: [
-            _cell('', height: 35),
-            _cell('', height: 35),
-            _cell('', height: 35),
-            _cell('', height: 35),
-            _cell('', height: 35),
-            _cell('', height: 35),
-            _cell('', height: 35),
-            _cell('', height: 35),
+            _cell('', height: 20),
+            _cell('', height: 20),
+            _cell('', height: 20),
+            _cell('', height: 20),
+            _cell('', height: 20),
+            _cell('', height: 20),
+            _cell('', height: 20),
+            _cell('', height: 20),
           ],
         ),
         pw.TableRow(
           decoration: const pw.BoxDecoration(color: PdfColors.grey100),
           children: [
-            _cell('', bold: true),
-            _cell('TOTAL', bold: true),
-            _cell(''),
-            _cell('${bill.totalTaka}', bold: true, right: true),
-            _cell(bill.totalMetresFormatted, bold: true, right: true),
-            _cell(bill.quality.unit, bold: true),
-            _cell(''),
+            _cell('', bold: true, height: 24, fontSize: 9),
+            _cell('TOTAL', bold: true, height: 24, fontSize: 9),
+            _cell('', height: 24),
+            _cell(
+              '${bill.totalTaka}',
+              bold: true,
+              right: true,
+              height: 24,
+              fontSize: 9,
+            ),
+            _cell(
+              bill.totalMetresFormatted,
+              bold: true,
+              right: true,
+              height: 24,
+              fontSize: 9,
+            ),
+            _cell(bill.quality.unit, bold: true, height: 24, fontSize: 9),
+            _cell('', height: 24),
             _cell(
               formatPaise(calculation.taxableAmountPaise),
               bold: true,
               right: true,
+              height: 24,
+              fontSize: 9,
             ),
           ],
         ),
@@ -531,12 +641,25 @@ class LocalBillPdfService implements BillPdfService {
     bool bold = false,
     bool right = false,
     double height = 29,
+    double fontSize = 9,
+    int maxLines = 1,
   }) {
     return pw.Container(
       height: height,
       padding: const pw.EdgeInsets.all(3),
       alignment: right ? pw.Alignment.centerRight : pw.Alignment.centerLeft,
-      child: text.isEmpty ? pw.SizedBox() : _fit(text, size: 6.7, bold: bold),
+      child: text.isEmpty
+          ? pw.SizedBox()
+          : maxLines == 1
+          ? _fit(text, size: fontSize, bold: bold)
+          : pw.Text(
+              text,
+              maxLines: maxLines,
+              style: pw.TextStyle(
+                fontSize: fontSize,
+                fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+              ),
+            ),
     );
   }
 
@@ -544,29 +667,20 @@ class LocalBillPdfService implements BillPdfService {
     crossAxisAlignment: pw.CrossAxisAlignment.start,
     children: [
       for (final line in lines) ...[
-        _fit(line, size: 7),
+        pw.Text(line, maxLines: 2, style: const pw.TextStyle(fontSize: 9)),
         pw.SizedBox(height: 4),
       ],
     ],
   );
 
-  pw.Widget _amountRow(
-    String label,
-    int paise, {
-    bool signed = false,
-    bool bold = false,
-  }) {
+  pw.Widget _amountRow(String label, int paise, {bool bold = false}) {
     final value = formatPaise(paise);
-    return _plainRow(
-      label,
-      'Rs. ${signed && paise >= 0 ? '+' : ''}$value',
-      bold: bold,
-    );
+    return _plainRow(label, 'Rs. $value', bold: bold);
   }
 
   pw.Widget _plainRow(String label, String value, {bool bold = false}) {
     final style = pw.TextStyle(
-      fontSize: bold ? 8 : 7,
+      fontSize: bold ? 8.4 : 7.8,
       fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
     );
     return pw.Padding(
@@ -582,27 +696,32 @@ class LocalBillPdfService implements BillPdfService {
 
   pw.Widget _label(String value) => pw.Text(
     value,
-    style: pw.TextStyle(fontSize: 7, fontWeight: pw.FontWeight.bold),
+    style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold),
   );
 
-  pw.Widget _fit(String text, {required double size, bool bold = false}) =>
-      pw.SizedBox(
-        height: size + 3,
-        child: pw.FittedBox(
-          fit: pw.BoxFit.scaleDown,
-          alignment: pw.Alignment.centerLeft,
-          child: pw.Text(
-            text,
-            maxLines: 1,
-            style: pw.TextStyle(
-              fontSize: size,
-              fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
-            ),
-          ),
+  pw.Widget _fit(
+    String text, {
+    required double size,
+    bool bold = false,
+    pw.Alignment alignment = pw.Alignment.centerLeft,
+  }) => pw.SizedBox(
+    height: size + 3,
+    child: pw.FittedBox(
+      fit: pw.BoxFit.scaleDown,
+      alignment: alignment,
+      child: pw.Text(
+        text,
+        maxLines: 1,
+        style: pw.TextStyle(
+          fontSize: size,
+          fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
         ),
-      );
+      ),
+    ),
+  );
 
-  pw.Widget _rule() => pw.Container(height: 0.6, color: PdfColors.grey700);
+  pw.Widget _rule({PdfColor color = PdfColors.grey700, double width = 0.6}) =>
+      pw.Container(height: width, color: color);
   pw.Widget _verticalRule() =>
       pw.Container(width: 0.6, color: PdfColors.grey700);
 

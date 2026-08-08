@@ -50,7 +50,7 @@ class LocalChallanPdfService implements ChallanPdfService {
     document.addPage(
       pw.Page(
         pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(12),
+        margin: const pw.EdgeInsets.all(14),
         build: (context) => pw.Column(
           children: [
             pw.Expanded(child: _buildCopy(layout.copies.first, logo)),
@@ -114,6 +114,12 @@ class LocalChallanPdfService implements ChallanPdfService {
     final challan = copy.challan;
     final company = challan.company;
     final party = challan.party;
+    final balanceShortFooter = challan.totalTaka < 36;
+    final takaBodyFontSize = challan.totalTaka <= 24
+        ? 9.25
+        : challan.totalTaka <= 35
+        ? 9.0
+        : 8.6;
     final broker = challan.broker.brokerName ?? 'Direct / No Broker';
     final partyAddress = [
       party.billingAddressLine1,
@@ -132,70 +138,98 @@ class LocalChallanPdfService implements ChallanPdfService {
 
     return pw.Container(
       decoration: pw.BoxDecoration(
-        border: pw.Border.all(color: PdfColors.grey800, width: 0.7),
+        border: pw.Border.all(color: PdfColors.grey900, width: 0.8),
       ),
-      padding: const pw.EdgeInsets.all(5),
+      padding: const pw.EdgeInsets.all(6),
       child: pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: [
           pw.SizedBox(
-            height: 42,
+            height: 58,
             child: pw.Row(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
-                pw.SizedBox(
-                  width: 58,
-                  child: logo == null
-                      ? pw.Center(
-                          child: _fitText(
-                            company.displayName,
-                            fontSize: 8,
-                            bold: true,
-                          ),
-                        )
-                      : pw.Image(logo, fit: pw.BoxFit.contain),
-                ),
-                pw.SizedBox(width: 5),
+                if (logo != null) ...[
+                  pw.SizedBox(
+                    width: 54,
+                    height: 50,
+                    child: pw.Image(logo, fit: pw.BoxFit.contain),
+                  ),
+                  pw.SizedBox(width: 6),
+                ],
                 pw.Expanded(
-                  flex: 3,
                   child: pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    crossAxisAlignment: logo == null
+                        ? pw.CrossAxisAlignment.center
+                        : pw.CrossAxisAlignment.start,
                     children: [
                       _fitText(
                         company.legalBusinessName,
-                        fontSize: 10,
+                        fontSize: 16.5,
                         bold: true,
+                        alignment: logo == null
+                            ? pw.Alignment.center
+                            : pw.Alignment.centerLeft,
                       ),
-                      _fitText(companyAddress, fontSize: 5.4),
+                      _fitText(
+                        companyAddress,
+                        fontSize: 9,
+                        alignment: logo == null
+                            ? pw.Alignment.center
+                            : pw.Alignment.centerLeft,
+                      ),
                       _fitText(
                         'Mobile: ${company.mobileNumber}'
                         '${company.email == null ? '' : ' | ${company.email}'}',
-                        fontSize: 5.2,
+                        fontSize: 8.5,
+                        alignment: logo == null
+                            ? pw.Alignment.center
+                            : pw.Alignment.centerLeft,
                       ),
                       _fitText(
                         'GSTIN: ${company.gstin} | PAN: ${company.pan} | State: ${company.stateCode}',
-                        fontSize: 5.2,
+                        fontSize: 8.5,
+                        alignment: logo == null
+                            ? pw.Alignment.center
+                            : pw.Alignment.centerLeft,
                       ),
                     ],
                   ),
                 ),
-                pw.SizedBox(width: 5),
-                pw.SizedBox(
-                  width: 125,
+                pw.SizedBox(width: 6),
+                pw.Container(
+                  width: 142,
+                  padding: const pw.EdgeInsets.only(left: 6),
+                  decoration: const pw.BoxDecoration(
+                    border: pw.Border(
+                      left: pw.BorderSide(color: PdfColors.grey500, width: 0.5),
+                    ),
+                  ),
                   child: pw.Column(
                     crossAxisAlignment: pw.CrossAxisAlignment.end,
                     children: [
-                      _fitText('DELIVERY CHALLAN', fontSize: 9, bold: true),
+                      _fitText(
+                        'DELIVERY CHALLAN',
+                        fontSize: 17,
+                        bold: true,
+                        alignment: pw.Alignment.centerRight,
+                      ),
                       _fitText(
                         'Challan No: ${challan.documentNumber}',
-                        fontSize: 6.2,
+                        fontSize: 9.5,
                         bold: true,
+                        alignment: pw.Alignment.centerRight,
                       ),
                       _fitText(
                         'Date: ${_date(challan.challanDate)}',
-                        fontSize: 5.8,
+                        fontSize: 9,
+                        alignment: pw.Alignment.centerRight,
                       ),
-                      _fitText('FY: ${challan.financialYear}', fontSize: 5.4),
+                      _fitText(
+                        'FY: ${challan.financialYear}',
+                        fontSize: 9,
+                        alignment: pw.Alignment.centerRight,
+                      ),
                     ],
                   ),
                 ),
@@ -204,25 +238,30 @@ class LocalChallanPdfService implements ChallanPdfService {
           ),
           pw.Container(height: 0.5, color: PdfColors.grey700),
           pw.SizedBox(
-            height: 36,
+            height: 54,
             child: pw.Row(
               children: [
                 pw.Expanded(
                   flex: 3,
                   child: pw.Padding(
-                    padding: const pw.EdgeInsets.only(top: 3, right: 4),
+                    padding: const pw.EdgeInsets.only(top: 2, right: 4),
                     child: pw.Column(
                       crossAxisAlignment: pw.CrossAxisAlignment.start,
                       children: [
                         _fitText(
-                          'Party: ${party.partyName}',
-                          fontSize: 6.4,
+                          'PARTY / DELIVER TO',
+                          fontSize: 8.5,
                           bold: true,
                         ),
-                        _fitText(partyAddress, fontSize: 5.2),
+                        _fitText(party.partyName, fontSize: 10.5, bold: true),
+                        _fitText(partyAddress, fontSize: 8.2),
+                        _fitText(
+                          'Contact: ${party.contactPersonName ?? '-'} | Mobile: ${party.mobileNumber}',
+                          fontSize: 8.1,
+                        ),
                         _fitText(
                           'GSTIN: ${party.gstin ?? '-'} | State: ${party.billingStateCode ?? '-'}',
-                          fontSize: 5.1,
+                          fontSize: 8.1,
                         ),
                       ],
                     ),
@@ -232,20 +271,21 @@ class LocalChallanPdfService implements ChallanPdfService {
                 pw.Expanded(
                   flex: 2,
                   child: pw.Padding(
-                    padding: const pw.EdgeInsets.only(top: 3, left: 4),
+                    padding: const pw.EdgeInsets.only(top: 2, left: 4),
                     child: pw.Column(
                       crossAxisAlignment: pw.CrossAxisAlignment.start,
                       children: [
+                        _fitText('GOODS & BROKER', fontSize: 8.5, bold: true),
                         _fitText(
-                          'Quality: ${challan.quality.qualityName}',
-                          fontSize: 5.8,
+                          challan.quality.qualityName,
+                          fontSize: 9,
                           bold: true,
                         ),
                         _fitText(
                           'HSN: ${challan.quality.hsnSac} | Unit: ${challan.quality.unit} | GST: ${_gst(challan.quality.gstRateBasisPoints)}',
-                          fontSize: 5.1,
+                          fontSize: 8,
                         ),
-                        _fitText('Broker: $broker', fontSize: 5.4),
+                        _fitText('Broker: $broker', fontSize: 8.2),
                       ],
                     ),
                   ),
@@ -254,13 +294,17 @@ class LocalChallanPdfService implements ChallanPdfService {
             ),
           ),
           pw.Container(height: 0.5, color: PdfColors.grey700),
-          pw.SizedBox(height: 3),
-          pw.Expanded(child: _buildTakaGrid(copy)),
-          pw.SizedBox(height: 3),
+          pw.SizedBox(height: 1.5),
+          pw.SizedBox(
+            height: 144,
+            child: _buildTakaGrid(copy, takaBodyFontSize),
+          ),
+          pw.SizedBox(height: 1.5),
           pw.Container(
-            padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 1),
             decoration: pw.BoxDecoration(
               border: pw.Border.all(color: PdfColors.grey600, width: 0.5),
+              color: PdfColors.grey100,
             ),
             child: pw.Row(
               children: [
@@ -268,7 +312,7 @@ class LocalChallanPdfService implements ChallanPdfService {
                   child: pw.Text(
                     'Total Taka: ${challan.totalTaka}',
                     style: pw.TextStyle(
-                      fontSize: 6.2,
+                      fontSize: 9.5,
                       fontWeight: pw.FontWeight.bold,
                     ),
                   ),
@@ -278,7 +322,7 @@ class LocalChallanPdfService implements ChallanPdfService {
                     'Total Metres: ${challan.totalMetresFormatted}',
                     textAlign: pw.TextAlign.right,
                     style: pw.TextStyle(
-                      fontSize: 6.2,
+                      fontSize: 9.5,
                       fontWeight: pw.FontWeight.bold,
                     ),
                   ),
@@ -286,29 +330,75 @@ class LocalChallanPdfService implements ChallanPdfService {
               ],
             ),
           ),
-          pw.SizedBox(height: 2),
+          pw.SizedBox(height: 1),
           pw.SizedBox(
-            height: 23,
+            height: 32,
             child: pw.Row(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
                 pw.Expanded(
                   flex: 3,
-                  child: pw.Text(
-                    'Remark: ${challan.remarks ?? '-'}',
-                    maxLines: 3,
-                    style: const pw.TextStyle(fontSize: 5),
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      _sectionLabel('REMARK'),
+                      pw.SizedBox(height: 1.5),
+                      if ((challan.remarks ?? '').trim().isNotEmpty)
+                        pw.Expanded(
+                          child: pw.FittedBox(
+                            fit: pw.BoxFit.scaleDown,
+                            alignment: pw.Alignment.topLeft,
+                            child: pw.SizedBox(
+                              width: 300,
+                              child: pw.Text(
+                                challan.remarks!.trim(),
+                                maxLines: 3,
+                                style: const pw.TextStyle(fontSize: 8),
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        pw.Expanded(
+                          child: pw.Container(
+                            margin: const pw.EdgeInsets.only(right: 8),
+                            decoration: const pw.BoxDecoration(
+                              border: pw.Border(
+                                bottom: pw.BorderSide(
+                                  color: PdfColors.grey400,
+                                  width: 0.35,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-                pw.SizedBox(width: 5),
+                pw.Container(width: 0.45, color: PdfColors.grey400),
                 pw.Expanded(
+                  flex: 2,
                   child: pw.Center(
-                    child: pw.Text(
-                      challan.declaration,
-                      textAlign: pw.TextAlign.center,
-                      style: pw.TextStyle(
-                        fontSize: 5.4,
-                        fontWeight: pw.FontWeight.bold,
+                    child: pw.Padding(
+                      padding: const pw.EdgeInsets.only(left: 6),
+                      child: pw.Column(
+                        children: [
+                          _sectionLabel('DECLARATION'),
+                          pw.SizedBox(height: 2),
+                          pw.Expanded(
+                            child: pw.FittedBox(
+                              fit: pw.BoxFit.scaleDown,
+                              child: pw.Text(
+                                challan.declaration,
+                                textAlign: pw.TextAlign.center,
+                                style: pw.TextStyle(
+                                  fontSize: 8.5,
+                                  fontWeight: pw.FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -316,36 +406,54 @@ class LocalChallanPdfService implements ChallanPdfService {
               ],
             ),
           ),
+          if (balanceShortFooter) pw.SizedBox(height: 48),
           pw.Spacer(),
           pw.Row(
-            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             crossAxisAlignment: pw.CrossAxisAlignment.end,
             children: [
-              _signature('Buyer\'s Sign'),
-              _signature('Checked By'),
-              _signature(
-                'Authorised Signatory\n${company.authorisedSignatoryName}',
+              pw.Expanded(child: _signature('Dispatch By')),
+              pw.SizedBox(width: 16),
+              pw.Expanded(child: _signature('Receiver\'s Signature')),
+              pw.SizedBox(width: 16),
+              pw.Expanded(
+                child: _signature(
+                  'Authorised Signatory\n${company.authorisedSignatoryName}',
+                ),
               ),
             ],
           ),
+          pw.SizedBox(height: 4),
         ],
       ),
     );
   }
 
-  pw.Widget _buildTakaGrid(ChallanPdfCopyLayout copy) {
+  pw.Widget _buildTakaGrid(ChallanPdfCopyLayout copy, double bodyFontSize) {
     return pw.LayoutBuilder(
       builder: (context, constraints) {
         final availableWidth = constraints!.maxWidth;
-        final gap = copy.takaGrid.blockGapPoints;
+        final gap = copy.takaGrid.blockGapPoints.clamp(0, 2).toDouble();
         final approvedFourBlockGaps =
             gap * (ChallanTakaPdfLayoutPolicy.maximumBlocks - 1);
-        final blockWidth =
+        final policyBlockWidth =
             (availableWidth - approvedFourBlockGaps) *
             copy.takaGrid.blockWidthFraction;
-        final contentWidth =
-            blockWidth * copy.takaGrid.blockCount +
+        final compactContentWidth =
+            policyBlockWidth * copy.takaGrid.blockCount +
             gap * (copy.takaGrid.blockCount - 1);
+        final preferredContentFraction = switch (copy.takaGrid.blockCount) {
+          1 => 0.34,
+          2 => 0.58,
+          3 => 0.79,
+          _ => 1.0,
+        };
+        final preferredContentWidth = availableWidth * preferredContentFraction;
+        final contentWidth = preferredContentWidth > compactContentWidth
+            ? preferredContentWidth
+            : compactContentWidth;
+        final blockWidth =
+            (contentWidth - gap * (copy.takaGrid.blockCount - 1)) /
+            copy.takaGrid.blockCount;
         final alignment = switch (copy.takaGrid.alignment) {
           ChallanTakaGridAlignment.center => pw.Alignment.bottomCenter,
         };
@@ -367,6 +475,7 @@ class LocalChallanPdfService implements ChallanPdfService {
                     child: _buildTakaBlock(
                       copy.takaBlocks[blockIndex],
                       copy.takaGrid.blocks[blockIndex],
+                      bodyFontSize,
                     ),
                   ),
                 ],
@@ -381,8 +490,9 @@ class LocalChallanPdfService implements ChallanPdfService {
   pw.Widget _buildTakaBlock(
     List<ChallanTakaEntry> entries,
     ChallanTakaBlockRange range,
+    double bodyFontSize,
   ) {
-    final border = pw.TableBorder.all(color: PdfColors.grey600, width: 0.35);
+    final border = pw.TableBorder.all(color: PdfColors.grey600, width: 0.45);
     return pw.Table(
       border: border,
       columnWidths: const {
@@ -392,15 +502,15 @@ class LocalChallanPdfService implements ChallanPdfService {
       },
       children: [
         pw.TableRow(
-          decoration: const pw.BoxDecoration(color: PdfColors.grey200),
+          decoration: const pw.BoxDecoration(color: PdfColors.grey300),
           children: [
-            _cell('Sr.', bold: true),
-            _cell('Taka No.', bold: true),
-            _cell('Meters', bold: true),
+            _cell('Sr.', bold: true, fontSize: 9.25, height: 11.3),
+            _cell('Taka No.', bold: true, fontSize: 9.25, height: 11.3),
+            _cell('Metres', bold: true, fontSize: 9.25, height: 11.3),
           ],
         ),
         for (var offset = 0; offset < 12; offset++)
-          _takaRow(entries, range.startIndex, offset),
+          _takaRow(entries, range.startIndex, offset, bodyFontSize),
       ],
     );
   }
@@ -409,24 +519,38 @@ class LocalChallanPdfService implements ChallanPdfService {
     List<ChallanTakaEntry> entries,
     int startIndex,
     int offset,
+    double bodyFontSize,
   ) {
     final entry = offset < entries.length ? entries[offset] : null;
     return pw.TableRow(
       children: [
-        _cell(entry == null ? '' : '${startIndex + offset + 1}'),
-        _cell(entry?.takaNumber ?? ''),
-        _cell(entry?.metres.formatted ?? '', alignRight: true),
+        _cell(
+          entry == null ? '' : '${startIndex + offset + 1}',
+          fontSize: bodyFontSize,
+        ),
+        _cell(entry?.takaNumber ?? '', fontSize: bodyFontSize),
+        _cell(
+          entry?.metres.formatted ?? '',
+          alignRight: true,
+          fontSize: bodyFontSize,
+        ),
       ],
     );
   }
 
-  pw.Widget _cell(String text, {bool bold = false, bool alignRight = false}) {
+  pw.Widget _cell(
+    String text, {
+    bool bold = false,
+    bool alignRight = false,
+    required double fontSize,
+    double height = 10.9,
+  }) {
     if (text.isEmpty) {
-      return pw.SizedBox(height: 8.4);
+      return pw.SizedBox(height: height);
     }
     return pw.Container(
-      height: 8.4,
-      padding: const pw.EdgeInsets.symmetric(horizontal: 1.2, vertical: 0.6),
+      height: height,
+      padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 0.9),
       alignment: alignRight
           ? pw.Alignment.centerRight
           : pw.Alignment.centerLeft,
@@ -438,7 +562,7 @@ class LocalChallanPdfService implements ChallanPdfService {
         child: pw.Text(
           text,
           style: pw.TextStyle(
-            fontSize: 4.3,
+            fontSize: fontSize,
             fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
           ),
         ),
@@ -450,13 +574,14 @@ class LocalChallanPdfService implements ChallanPdfService {
     String value, {
     required double fontSize,
     bool bold = false,
+    pw.Alignment alignment = pw.Alignment.centerLeft,
   }) {
     if (value.isEmpty) {
       return pw.SizedBox(height: fontSize);
     }
     return pw.FittedBox(
       fit: pw.BoxFit.scaleDown,
-      alignment: pw.Alignment.centerLeft,
+      alignment: alignment,
       child: pw.Text(
         value,
         style: pw.TextStyle(
@@ -467,21 +592,23 @@ class LocalChallanPdfService implements ChallanPdfService {
     );
   }
 
+  pw.Widget _sectionLabel(String value) => pw.Text(
+    value,
+    style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold),
+  );
+
   pw.Widget _signature(String label) {
-    return pw.SizedBox(
-      width: 120,
-      child: pw.Column(
-        children: [
-          pw.Container(height: 0.4, color: PdfColors.grey700),
-          pw.SizedBox(height: 2),
-          pw.Text(
-            label,
-            textAlign: pw.TextAlign.center,
-            maxLines: 2,
-            style: const pw.TextStyle(fontSize: 5),
-          ),
-        ],
-      ),
+    return pw.Column(
+      children: [
+        pw.Container(height: 0.4, color: PdfColors.grey700),
+        pw.SizedBox(height: 2),
+        pw.Text(
+          label,
+          textAlign: pw.TextAlign.center,
+          maxLines: 2,
+          style: const pw.TextStyle(fontSize: 8.5),
+        ),
+      ],
     );
   }
 

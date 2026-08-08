@@ -15,16 +15,25 @@ void main() {
     await output.create(recursive: true);
     final logo = transparentPngBytes(width: 180, height: 72);
     final challans = LocalChallanPdfService(
-      assetLoader: (id) async => id == 'document-logo' ? logo : null,
+      assetLoader: (id) async =>
+          id == 'document-logo' || id == 'historical-logo' ? logo : null,
     );
     final bills = LocalBillPdfService(
-      assetLoader: (id) async => id == 'document-logo' ? logo : null,
+      assetLoader: (id) async =>
+          id == 'document-logo' || id == 'historical-logo' ? logo : null,
     );
     final fixtures = <String, Future<List<int>>>{
       'challan_transparent_logo_48.pdf': challans.buildPdf(
         testChallan(takaCount: 48, logoAssetId: 'document-logo'),
       ),
       'challan_no_logo_48.pdf': challans.buildPdf(testChallan(takaCount: 48)),
+      'challan_empty_remark_custom_declaration.pdf': challans.buildPdf(
+        testChallan(
+          takaCount: 12,
+          remarks: null,
+          declaration: 'CUSTOM SAVED DECLARATION',
+        ),
+      ),
       'challan_long_content_logo_30.pdf': challans.buildPdf(
         testChallan(
           takaCount: 30,
@@ -44,6 +53,10 @@ void main() {
         testBill(longContent: true, logoAssetId: 'document-logo'),
       ),
       'bill_no_logo.pdf': bills.buildPdf(testBill()),
+      'bill_empty_remark.pdf': bills.buildPdf(testBill(remark: null)),
+      'bill_historical_logo_snapshot.pdf': bills.buildPdf(
+        testBill(logoAssetId: 'historical-logo'),
+      ),
     };
     for (final entry in fixtures.entries) {
       final bytes = await entry.value;

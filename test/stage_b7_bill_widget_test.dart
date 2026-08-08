@@ -23,6 +23,8 @@ void main() {
       ),
     );
     expect(dueDateSemantics.properties.readOnly, isTrue);
+    expect(find.text('Pre-round Total'), findsNothing);
+    expect(find.text('Round-off'), findsNothing);
   });
 
   testWidgets('Bill calculations show fixed intrastate GST without IGST', (
@@ -33,8 +35,8 @@ void main() {
     expect(find.text('Calculation Summary'), findsOneWidget);
     expect(find.text('CGST 2.5%'), findsOneWidget);
     expect(find.text('SGST 2.5%'), findsOneWidget);
-    expect(find.text('Pre-round Total'), findsOneWidget);
-    expect(find.text('Round-off'), findsOneWidget);
+    expect(find.text('Pre-round Total'), findsNothing);
+    expect(find.text('Round-off'), findsNothing);
     expect(find.text('Final Bill Amount'), findsOneWidget);
     expect(find.textContaining('IGST'), findsNothing);
     expect(find.text('Payment due within 30 days.'), findsOneWidget);

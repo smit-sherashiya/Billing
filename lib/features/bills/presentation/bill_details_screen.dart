@@ -331,16 +331,6 @@ class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
         strong: false,
       ),
       (
-        label: 'Pre-round Total',
-        value: 'Rs. ${formatPaise(calculation.preRoundTotalPaise)}',
-        strong: false,
-      ),
-      (
-        label: 'Round-off',
-        value: 'Rs. ${formatPaise(calculation.roundOffPaise)}',
-        strong: false,
-      ),
-      (
         label: 'Final Bill Amount',
         value: 'Rs. ${formatPaise(calculation.finalAmountPaise)}',
         strong: true,
