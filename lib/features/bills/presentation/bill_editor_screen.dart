@@ -9,6 +9,7 @@ import 'package:intl/intl.dart';
 import '../../../app/providers.dart';
 import '../../../core/services/document_pdf_storage_service.dart';
 import '../../../shared/presentation/desktop_shell.dart';
+import '../../../shared/presentation/design_system/design_system.dart';
 import '../../../shared/presentation/document_action_bar.dart';
 import '../../../shared/presentation/unsaved_changes_guard.dart';
 import '../domain/bill.dart';
@@ -400,9 +401,13 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
         title: _bill?.status == BillStatus.finalised ? 'Bill' : 'Bill Draft',
         onBeforeNavigate: _confirmNavigation,
         child: _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? const SpeedyLoadingState(message: 'Loading Bill\u2026')
             : _loadError != null
-            ? Center(child: Text('Bill unavailable: $_loadError'))
+            ? SpeedyErrorState(
+                title: 'Bill unavailable',
+                message: '$_loadError',
+                actionLabel: null,
+              )
             : CallbackShortcuts(
                 bindings: {
                   const SingleActivator(
@@ -453,7 +458,11 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
   Widget _content(BuildContext context) {
     final bill = _bill!;
     if (bill.status == BillStatus.cancelled) {
-      return const Center(child: Text('A cancelled Bill cannot be edited.'));
+      return const SpeedyErrorState(
+        title: 'Bill cancelled',
+        message: 'A cancelled Bill cannot be edited.',
+        actionLabel: null,
+      );
     }
     final draft = _draft();
     BillCalculation? calculation;
@@ -501,17 +510,16 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            bill.status == BillStatus.finalised
-                                ? 'Bill ${bill.documentNumber}'
-                                : 'Bill Draft',
-                            style: Theme.of(context).textTheme.headlineLarge,
-                          ),
+                    SpeedyPageHeader(
+                      title: 'Bill ${bill.documentNumber}',
+                      subtitle:
+                          'FY ${bill.financialYear} \u00b7 ${bill.party.partyName}',
+                      actions: [
+                        _statusChip(bill),
+                        DocumentEditFab(
+                          editing: _editing,
+                          onPressed: _saving ? null : _editOrDone,
                         ),
-                        Chip(label: Text(bill.status.label)),
                       ],
                     ),
                     const SizedBox(height: 20),
@@ -526,6 +534,11 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
                           _readOnly('Bill No.', '${bill.documentNumber}'),
                           _readOnly('Challan No.', '${bill.documentNumber}'),
                           _readOnly('Party', bill.party.partyName, width: 300),
+                          _readOnly(
+                            'Broker',
+                            bill.broker.brokerName ?? 'Direct / No Broker',
+                            width: 300,
+                          ),
                           _readOnly(
                             'Quality',
                             bill.quality.qualityName,
@@ -574,12 +587,11 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
                                   ),
                                 ),
                               ),
-                              _readOnly(
-                                'Due Date',
-                                DateFormat(
-                                  'dd MMM yyyy',
-                                ).format(draft?.dueDate ?? bill.dueDate),
+                              SizedBox(
                                 width: width,
+                                child: _derivedDueDate(
+                                  draft?.dueDate ?? bill.dueDate,
+                                ),
                               ),
                               SizedBox(
                                 width: width,
@@ -606,13 +618,15 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
                               SizedBox(
                                 width: constraints.maxWidth,
                                 child: TextField(
+                                  key: const Key('bill-remark-field'),
                                   controller: _remark,
                                   enabled: _editing,
                                   maxLength:
                                       BillValidationService.maximumRemarkLength,
                                   maxLines: 4,
                                   decoration: InputDecoration(
-                                    labelText: 'Bill Remark',
+                                    labelText: 'Bill Remark (optional)',
+                                    hintText: 'Add a Bill-specific note',
                                     alignLabelWithHint: true,
                                     errorText: _errors['remark'],
                                   ),
@@ -626,6 +640,7 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
                     const SizedBox(height: 16),
                     _calculationCard(
                       context,
+                      bill,
                       calculation,
                       taxPolicyError: taxPolicyError,
                     ),
@@ -646,6 +661,8 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
           saveState: _saveState,
           printSemanticLabel: 'Print Bill',
           onEditDone: _saving ? null : _editOrDone,
+          showEditControl: false,
+          unsavedSaveLabel: bill.isDraft ? 'Finalise Bill' : 'Save',
           onSave: _saveState == DocumentSaveState.saved || _saving
               ? null
               : () => _save(),
@@ -653,6 +670,71 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
           printing: _printing,
         ),
       ],
+    );
+  }
+
+  Widget _statusChip(Bill bill) {
+    if (_pdfFailed && !_dirty) {
+      return const SpeedyStatusChip(
+        label: 'PDF unavailable',
+        kind: SpeedyStatusKind.error,
+      );
+    }
+    if (_editing) {
+      return SpeedyStatusChip(
+        label: bill.isDraft
+            ? 'Draft \u00b7 Editing'
+            : 'Finalised \u00b7 Editing',
+        kind: SpeedyStatusKind.warning,
+      );
+    }
+    return SpeedyStatusChip(
+      label: bill.status.label,
+      kind: bill.isDraft ? SpeedyStatusKind.info : SpeedyStatusKind.success,
+    );
+  }
+
+  Widget _derivedDueDate(DateTime value) {
+    return Semantics(
+      label: 'Due Date, calculated from Bill Date and Due Days',
+      readOnly: true,
+      child: DecoratedBox(
+        key: const Key('bill-derived-due-date'),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surfaceContainerLow,
+          border: Border.all(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
+          borderRadius: BorderRadius.circular(SpeedyRadii.control),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: SpeedySpacing.sm,
+            vertical: SpeedySpacing.xs,
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.calculate_outlined, size: 18),
+              const SizedBox(width: SpeedySpacing.xs),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Due Date \u00b7 Calculated',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: SpeedySpacing.xxs),
+                    Text(DateFormat('dd MMM yyyy').format(value)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -708,27 +790,35 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
     );
   }
 
-  Widget _section(BuildContext context, String title, Widget child) => Card(
-    margin: EdgeInsets.zero,
-    child: Padding(
-      padding: const EdgeInsets.all(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(title, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 14),
-          child,
-        ],
-      ),
-    ),
-  );
+  Widget _section(BuildContext context, String title, Widget child) =>
+      SpeedySection(title: title, child: child);
 
   Widget _readOnly(String label, String value, {double width = 180}) =>
       SizedBox(
         width: width,
-        child: InputDecorator(
-          decoration: InputDecoration(labelText: label),
-          child: Text(value, maxLines: 2, overflow: TextOverflow.ellipsis),
+        child: Builder(
+          builder: (context) => DecoratedBox(
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(SpeedyRadii.control),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(SpeedySpacing.sm),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: SpeedySpacing.xxs),
+                  Text(value, maxLines: 2, overflow: TextOverflow.ellipsis),
+                ],
+              ),
+            ),
+          ),
         ),
       );
 
@@ -741,6 +831,9 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
     width: width,
     child: InkWell(
       onTap: _editing ? onTap : null,
+      mouseCursor: _editing
+          ? SystemMouseCursors.click
+          : SystemMouseCursors.basic,
       child: InputDecorator(
         decoration: InputDecoration(
           labelText: label,
@@ -754,47 +847,131 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
 
   Widget _calculationCard(
     BuildContext context,
+    Bill bill,
     BillCalculation? calculation, {
     String? taxPolicyError,
   }) {
     if (calculation == null) {
-      return Card(
-        margin: EdgeInsets.zero,
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Text(
+      return SpeedyInlineFeedback(
+        title: taxPolicyError == null
+            ? 'Calculation preview'
+            : 'Calculation unavailable',
+        message:
             taxPolicyError ??
-                'Enter a valid Rate to preview the exact Bill calculation.',
-          ),
-        ),
+            'Enter a valid Rate to preview the exact Bill calculation.',
+        tone: taxPolicyError == null
+            ? SpeedyFeedbackTone.info
+            : SpeedyFeedbackTone.error,
       );
     }
-    return Card(
-      margin: EdgeInsets.zero,
+    final values = <({String label, String value, bool strong})>[
+      (label: 'Total Taka', value: '${bill.totalTaka}', strong: false),
+      (label: 'Total Metres', value: bill.totalMetresFormatted, strong: false),
+      (
+        label: 'Rate',
+        value: 'Rs. ${bill.rate?.formatted ?? _rate.text}',
+        strong: false,
+      ),
+      (
+        label: 'Taxable Amount',
+        value: 'Rs. ${formatPaise(calculation.taxableAmountPaise)}',
+        strong: false,
+      ),
+      (
+        label: 'CGST 2.5%',
+        value: 'Rs. ${formatPaise(calculation.cgstPaise)}',
+        strong: false,
+      ),
+      (
+        label: 'SGST 2.5%',
+        value: 'Rs. ${formatPaise(calculation.sgstPaise)}',
+        strong: false,
+      ),
+      (
+        label: 'Pre-round Total',
+        value: 'Rs. ${formatPaise(calculation.preRoundTotalPaise)}',
+        strong: false,
+      ),
+      (
+        label: 'Round-off',
+        value: 'Rs. ${formatPaise(calculation.roundOffPaise)}',
+        strong: false,
+      ),
+      (
+        label: 'Final Bill Amount',
+        value: 'Rs. ${formatPaise(calculation.finalAmountPaise)}',
+        strong: true,
+      ),
+    ];
+    return SpeedySection(
+      title: 'Calculation Summary',
+      subtitle: 'GST is fixed at CGST 2.5% + SGST 2.5%.',
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth < SpeedyLayout.compactBreakpoint
+              ? constraints.maxWidth
+              : (constraints.maxWidth - SpeedySpacing.md) / 2;
+          return Wrap(
+            spacing: SpeedySpacing.md,
+            runSpacing: SpeedySpacing.sm,
+            children: [
+              for (final value in values)
+                SizedBox(
+                  width: width,
+                  child: _calculationValue(
+                    context,
+                    value.label,
+                    value.value,
+                    strong: value.strong,
+                  ),
+                ),
+              SizedBox(
+                width: constraints.maxWidth,
+                child: Text(
+                  calculation.amountInWords,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _calculationValue(
+    BuildContext context,
+    String label,
+    String value, {
+    bool strong = false,
+  }) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: strong
+            ? Theme.of(context).colorScheme.primaryContainer
+            : Theme.of(context).colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(SpeedyRadii.control),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(SpeedySpacing.sm),
         child: Wrap(
-          spacing: 28,
-          runSpacing: 12,
+          alignment: WrapAlignment.spaceBetween,
+          spacing: SpeedySpacing.sm,
           children: [
-            _amount('Taxable', calculation.taxableAmountPaise),
-            _amount('CGST 2.5%', calculation.cgstPaise),
-            _amount('SGST 2.5%', calculation.sgstPaise),
-            _amount('Pre-Round', calculation.preRoundTotalPaise),
-            _amount('Round-Off', calculation.roundOffPaise),
-            _amount('Final Amount', calculation.finalAmountPaise, bold: true),
+            Text(label),
             Text(
-              'Average Rate: Rs. '
-              '${formatMilliRate(calculation.saleAverageRateMillis)}',
+              value,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                fontWeight: strong
+                    ? SpeedyTypography.bold
+                    : SpeedyTypography.semiBold,
+              ),
             ),
           ],
         ),
       ),
     );
   }
-
-  Widget _amount(String label, int paise, {bool bold = false}) => Text(
-    '$label: Rs. ${formatPaise(paise)}',
-    style: TextStyle(fontWeight: bold ? FontWeight.w700 : FontWeight.w400),
-  );
 }

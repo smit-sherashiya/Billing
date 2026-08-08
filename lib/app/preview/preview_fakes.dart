@@ -805,7 +805,7 @@ class PreviewBillRepository implements BillRepository {
         dueDays: 30,
         placeOfSupplyState: challan.party.billingState ?? 'Gujarat',
         placeOfSupplyStateCode: challan.party.billingStateCode ?? '24',
-        remark: challan.remarks,
+        remark: null,
       ),
       status: BillStatus.draft,
       revision: 1,

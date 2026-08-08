@@ -230,7 +230,7 @@ void main() {
   );
 
   testWidgets(
-    'Bill Done, Save, Print and Edit follow the fixed action states',
+    'Bill Done, Finalise, Print and Edit follow the fixed action states',
     (tester) async {
       final harness = (await tester.runAsync(_Harness.create))!;
       addTearDown(harness.dispose);
@@ -239,7 +239,7 @@ void main() {
       await harness.pump(tester);
 
       expect(find.text('Done'), findsOneWidget);
-      expect(find.text('Save'), findsOneWidget);
+      expect(find.text('Finalise Bill'), findsOneWidget);
       expect(_iconEnabled(tester), isFalse);
       await tester.enterText(
         find.widgetWithText(TextField, 'Rate per metre'),
@@ -267,6 +267,8 @@ void main() {
       await _pressShortcut(tester, LogicalKeyboardKey.keyP);
       await tester.pump(const Duration(milliseconds: 100));
       expect(harness.billPrint.calls, 1);
+      await tester.ensureVisible(find.text('Edit'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Edit'));
       await tester.pump();
       expect(_iconEnabled(tester), isFalse);
@@ -391,12 +393,12 @@ void main() {
     harness.router.go('/challans/${challan.id}/bill');
     await harness.pump(tester);
     expect(find.text('Done'), findsOneWidget);
-    expect(find.text('Save'), findsOneWidget);
+    expect(find.text('Finalise Bill'), findsOneWidget);
     expect(find.byTooltip('Print'), findsOneWidget);
     expect(find.text('Generate Bill'), findsNothing);
     expect(
       tester.getCenter(find.text('Done')).dy,
-      lessThan(tester.getCenter(find.text('Save')).dy),
+      lessThan(tester.getCenter(find.text('Finalise Bill')).dy),
     );
     expect(tester.takeException(), isNull);
   });

@@ -11,6 +11,7 @@ class DocumentActionBar extends StatelessWidget {
     required this.onSave,
     required this.onPrint,
     this.showEditControl = true,
+    this.unsavedSaveLabel = 'Save',
     this.printing = false,
     this.trailingActionLabel,
     this.onTrailingAction,
@@ -26,6 +27,7 @@ class DocumentActionBar extends StatelessWidget {
   final VoidCallback? onSave;
   final VoidCallback? onPrint;
   final bool showEditControl;
+  final String unsavedSaveLabel;
   final bool printing;
   final String? trailingActionLabel;
   final VoidCallback? onTrailingAction;
@@ -116,7 +118,7 @@ class DocumentActionBar extends StatelessWidget {
 
   Widget _saveButton() {
     final label = switch (saveState) {
-      DocumentSaveState.unsaved => 'Save',
+      DocumentSaveState.unsaved => unsavedSaveLabel,
       DocumentSaveState.saving => 'Saving…',
       DocumentSaveState.saved => 'Saved',
       DocumentSaveState.pdfFailed => 'Retry PDF',

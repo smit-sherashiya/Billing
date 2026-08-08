@@ -296,23 +296,34 @@ class PreviewSampleData {
   );
 
   static List<Bill> get bills {
-    final challan = challans.first;
+    final samples = challans;
     const calculator = BillCalculator();
-    final calculation = calculator.calculate(
-      totalMetresHundredths: challan.totalMetresHundredths,
-      ratePaisePerMetre: ExactRate.parse('126.50').paisePerMetre,
-      gstRateBasisPoints: challan.quality.gstRateBasisPoints,
-      sellerStateCode: challan.company.stateCode,
-      placeOfSupplyStateCode: challan.party.billingStateCode ?? '24',
-    );
-    return [
-      Bill(
-        id: 1,
+    Bill sample({
+      required int id,
+      required Challan challan,
+      required BillStatus status,
+      ExactRate? rate,
+      String? remark,
+      String? cancellationReason,
+      String? currentPdfPath,
+    }) {
+      final calculation = rate == null
+          ? null
+          : calculator.calculate(
+              totalMetresHundredths: challan.totalMetresHundredths,
+              ratePaisePerMetre: rate.paisePerMetre,
+              gstRateBasisPoints: challan.quality.gstRateBasisPoints,
+              sellerStateCode: challan.company.stateCode,
+              placeOfSupplyStateCode: challan.party.billingStateCode ?? '24',
+            );
+      final billDate = DateTime.utc(2026, 8, id + 1);
+      return Bill(
+        id: id,
         challanId: challan.id,
         financialYear: challan.financialYear,
         documentNumber: challan.documentNumber,
-        status: BillStatus.finalised,
-        currentRevision: 2,
+        status: status,
+        currentRevision: status == BillStatus.draft ? 1 : 2,
         company: challan.company,
         partyId: challan.partyId,
         party: challan.party,
@@ -321,18 +332,47 @@ class PreviewSampleData {
         challanDate: challan.challanDate,
         totalTaka: challan.totalTaka,
         totalMetresHundredths: challan.totalMetresHundredths,
-        billDate: DateTime.utc(2026, 8, 2),
-        supplyDate: DateTime.utc(2026, 8, 2),
+        billDate: billDate,
+        supplyDate: billDate,
         dueDays: 30,
-        dueDate: DateTime.utc(2026, 9, 1),
-        rate: ExactRate.parse('126.50'),
+        dueDate: billDate.add(const Duration(days: 30)),
+        rate: rate,
         placeOfSupplyState: 'Gujarat',
         placeOfSupplyStateCode: '24',
-        remark: 'Payment due within 30 days.',
+        remark: remark,
         calculation: calculation,
-        createdAt: DateTime.utc(2026, 8, 2),
-        updatedAt: DateTime.utc(2026, 8, 2, 11),
-        finalisedAt: DateTime.utc(2026, 8, 2, 11),
+        cancellationReason: cancellationReason,
+        createdAt: billDate,
+        updatedAt: billDate.add(const Duration(hours: 2)),
+        finalisedAt: status == BillStatus.draft
+            ? null
+            : billDate.add(const Duration(hours: 1)),
+        currentPdfPath: currentPdfPath,
+      );
+    }
+
+    return [
+      sample(
+        id: 1,
+        challan: samples[0],
+        status: BillStatus.finalised,
+        rate: ExactRate.parse('126.50'),
+        remark: 'Payment due within 30 days.',
+        currentPdfPath: 'preview://bills/42.pdf',
+      ),
+      sample(id: 2, challan: samples[1], status: BillStatus.draft),
+      sample(
+        id: 3,
+        challan: samples[2],
+        status: BillStatus.cancelled,
+        rate: ExactRate.parse('118.25'),
+        cancellationReason: 'Linked transaction cancelled for preview.',
+      ),
+      sample(
+        id: 4,
+        challan: samples[3],
+        status: BillStatus.finalised,
+        rate: ExactRate.parse('132.75'),
       ),
     ];
   }
