@@ -145,6 +145,7 @@ class _ChallanDetailsScreenState extends ConsumerState<ChallanDetailsScreen> {
   }
 
   Widget _content(BuildContext context, Challan challan) {
+    final hasCurrentPdf = challan.currentPdfPath != null;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(28),
       child: Center(
@@ -153,13 +154,27 @@ class _ChallanDetailsScreenState extends ConsumerState<ChallanDetailsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (!hasCurrentPdf) ...[
+                const Card(
+                  child: ListTile(
+                    leading: Icon(Icons.error_outline),
+                    title: Text('PDF unavailable for the current revision.'),
+                    subtitle: Text(
+                      'Printing and Bill generation stay disabled until Retry PDF succeeds.',
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
               Wrap(
                 spacing: 10,
                 runSpacing: 10,
                 children: [
                   FilledButton.icon(
                     onPressed:
-                        challan.status != ChallanStatus.cancelled && !_working
+                        challan.status != ChallanStatus.cancelled &&
+                            hasCurrentPdf &&
+                            !_working
                         ? () => context.go('/challans/${challan.id}/bill')
                         : null,
                     icon: const Icon(Icons.receipt_long_outlined),
@@ -173,14 +188,16 @@ class _ChallanDetailsScreenState extends ConsumerState<ChallanDetailsScreen> {
                     label: const Text('Edit'),
                   ),
                   OutlinedButton.icon(
-                    onPressed: _working ? null : () => _print(challan),
+                    onPressed: _working || !hasCurrentPdf
+                        ? null
+                        : () => _print(challan),
                     icon: const Icon(Icons.print_outlined),
                     label: const Text('Print'),
                   ),
                   OutlinedButton.icon(
                     onPressed: _working ? null : _regenerate,
                     icon: const Icon(Icons.refresh),
-                    label: const Text('Regenerate PDF'),
+                    label: Text(hasCurrentPdf ? 'Regenerate PDF' : 'Retry PDF'),
                   ),
                   OutlinedButton.icon(
                     onPressed:

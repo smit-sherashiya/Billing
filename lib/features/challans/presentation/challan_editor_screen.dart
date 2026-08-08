@@ -170,14 +170,9 @@ class _ChallanEditorScreenState extends ConsumerState<ChallanEditorScreen> {
           financialYear: challan.financialYear,
           documentNumber: challan.documentNumber,
         );
-    if (File(canonical).existsSync()) {
-      _latestPdfPath = canonical;
-      _pdfFailed = false;
-      return;
-    }
     final recorded = challan.currentPdfPath;
     if (recorded != null && File(recorded).existsSync()) {
-      _latestPdfPath = recorded;
+      _latestPdfPath = File(canonical).existsSync() ? canonical : recorded;
       _pdfFailed = false;
       return;
     }

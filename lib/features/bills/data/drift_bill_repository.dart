@@ -346,7 +346,8 @@ class DriftBillRepository implements BillRepository {
                 (item) =>
                     item.challanId.equals(billRow.challanId) &
                     item.documentType.equals('bill_pdf') &
-                    item.isCurrent.equals(true),
+                    item.isCurrent.equals(true) &
+                    item.revisionNumber.equals(billRow.currentRevision),
               )
               ..orderBy([(item) => OrderingTerm.desc(item.createdAt)])
               ..limit(1))

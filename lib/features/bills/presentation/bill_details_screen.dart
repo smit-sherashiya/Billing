@@ -120,6 +120,7 @@ class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
 
   Widget _content(BuildContext context, Bill bill) {
     final calculation = bill.calculation;
+    final hasCurrentPdf = bill.currentPdfPath != null;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(28),
       child: Center(
@@ -227,6 +228,18 @@ class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
                 ),
               ],
               const SizedBox(height: 18),
+              if (!bill.isDraft && !hasCurrentPdf) ...[
+                const Card(
+                  child: ListTile(
+                    leading: Icon(Icons.error_outline),
+                    title: Text('PDF unavailable for the current revision.'),
+                    subtitle: Text(
+                      'Printing stays disabled until Retry PDF succeeds.',
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
               Wrap(
                 spacing: 10,
                 runSpacing: 10,
@@ -244,9 +257,7 @@ class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
                     ),
                   if (!bill.isDraft)
                     OutlinedButton.icon(
-                      onPressed: bill.currentPdfPath == null
-                          ? null
-                          : () => _print(bill),
+                      onPressed: !hasCurrentPdf ? null : () => _print(bill),
                       icon: const Icon(Icons.print_outlined),
                       label: const Text('Print'),
                     ),
@@ -254,7 +265,9 @@ class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
                     OutlinedButton.icon(
                       onPressed: _regenerate,
                       icon: const Icon(Icons.refresh_outlined),
-                      label: const Text('Regenerate PDF'),
+                      label: Text(
+                        hasCurrentPdf ? 'Regenerate PDF' : 'Retry PDF',
+                      ),
                     ),
                   if (bill.canCancel)
                     TextButton.icon(

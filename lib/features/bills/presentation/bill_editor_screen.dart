@@ -128,14 +128,9 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
           financialYear: bill.financialYear,
           documentNumber: bill.documentNumber,
         );
-    if (File(canonical).existsSync()) {
-      _latestPdfPath = canonical;
-      _pdfFailed = false;
-      return;
-    }
     final recorded = bill.currentPdfPath;
     if (recorded != null && File(recorded).existsSync()) {
-      _latestPdfPath = recorded;
+      _latestPdfPath = File(canonical).existsSync() ? canonical : recorded;
       _pdfFailed = false;
       return;
     }

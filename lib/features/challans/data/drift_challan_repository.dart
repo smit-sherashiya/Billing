@@ -374,13 +374,18 @@ class DriftChallanRepository implements ChallanRepository {
 
   @override
   Future<ChallanPdfRecord?> getCurrentPdf(int challanId) async {
+    final challanRow = await (_database.select(
+      _database.challans,
+    )..where((row) => row.id.equals(challanId))).getSingleOrNull();
+    if (challanRow == null) return null;
     final row =
         await (_database.select(_database.generatedDocuments)
               ..where(
                 (row) =>
                     row.challanId.equals(challanId) &
                     row.documentType.equals('challan_pdf') &
-                    row.isCurrent.equals(true),
+                    row.isCurrent.equals(true) &
+                    row.revisionNumber.equals(challanRow.currentRevision),
               )
               ..orderBy([(row) => OrderingTerm.desc(row.createdAt)])
               ..limit(1))

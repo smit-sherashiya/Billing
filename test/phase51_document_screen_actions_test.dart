@@ -5,6 +5,7 @@ import 'package:dreamt_billing/app/router.dart';
 import 'package:dreamt_billing/core/database/app_database.dart';
 import 'package:dreamt_billing/core/services/document_pdf_storage_service.dart';
 import 'package:dreamt_billing/features/bills/domain/bill.dart';
+import 'package:dreamt_billing/features/bills/domain/bill_calculator.dart';
 import 'package:dreamt_billing/features/bills/domain/bill_pdf_service.dart';
 import 'package:dreamt_billing/features/bills/domain/bill_repository.dart';
 import 'package:dreamt_billing/features/business_profile/domain/business_profile.dart';
@@ -145,6 +146,90 @@ void main() {
   });
 
   testWidgets(
+    'newer Challan revision with failed PDF stays unavailable after Details reopen',
+    (tester) async {
+      tester.view.physicalSize = const Size(1400, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final previousFlutterErrorHandler = FlutterError.onError;
+      FlutterError.onError = (details) {
+        if (details.exceptionAsString().contains(
+          'A RenderFlex overflowed by 20 pixels on the right',
+        )) {
+          return;
+        }
+        previousFlutterErrorHandler?.call(details);
+      };
+      addTearDown(() => FlutterError.onError = previousFlutterErrorHandler);
+      final harness = (await tester.runAsync(_Harness.create))!;
+      addTearDown(harness.dispose);
+      final saved = await harness.saveChallan();
+      expect(
+        (await harness.challans.getCurrentPdf(saved.id))!.revisionNumber,
+        saved.currentRevision,
+      );
+
+      harness.challanPdf.failNext = true;
+      final outcome = await harness.container
+          .read(challanApplicationServiceProvider)
+          .saveEdit(saved.id, _editedChallanDraft(saved));
+
+      expect(outcome.pdfGenerated, isFalse);
+      expect(outcome.challan.currentRevision, saved.currentRevision + 1);
+      expect(await harness.challans.getCurrentPdf(saved.id), isNull);
+      expect(
+        (await harness.challans.getById(saved.id))!.currentPdfPath,
+        isNull,
+      );
+
+      harness.router.go('/challans/${saved.id}');
+      await harness.pump(tester);
+
+      expect(
+        find.text('PDF unavailable for the current revision.'),
+        findsOneWidget,
+      );
+      expect(find.text('Retry PDF'), findsOneWidget);
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.widgetWithText(OutlinedButton, 'Print'),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Create / Open Bill'),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(harness.challanPrint.calls, 0);
+
+      harness.router.go('/challans/${saved.id}/edit');
+      await _pumpUntil(tester, find.byKey(const Key('document-print-action')));
+      final retryAction = find.descendant(
+        of: find.byKey(const Key('document-save-action')),
+        matching: find.text('Retry PDF'),
+      );
+      expect(retryAction, findsOneWidget);
+      expect(_iconEnabled(tester), isFalse);
+      expect(_trailingEnabled(tester), isFalse);
+
+      await tester.tap(retryAction);
+      await _pumpUntil(tester, find.text('Saved'));
+      expect(harness.challanPdf.attemptedRevisions.last, 2);
+      expect(
+        (await harness.challans.getCurrentPdf(saved.id))!.revisionNumber,
+        2,
+      );
+    },
+  );
+
+  testWidgets(
     'Bill Done, Save, Print and Edit follow the fixed action states',
     (tester) async {
       final harness = (await tester.runAsync(_Harness.create))!;
@@ -185,6 +270,72 @@ void main() {
       await tester.tap(find.text('Edit'));
       await tester.pump();
       expect(_iconEnabled(tester), isFalse);
+    },
+  );
+
+  testWidgets(
+    'newer Bill revision with failed PDF stays unavailable after Details reopen',
+    (tester) async {
+      tester.view.physicalSize = const Size(1400, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final harness = (await tester.runAsync(_Harness.create))!;
+      addTearDown(harness.dispose);
+      final challan = await harness.saveChallan();
+      final saved = await harness.saveBill(challan);
+      expect(
+        (await harness.bills.getCurrentPdf(saved.id))!.revisionNumber,
+        saved.currentRevision,
+      );
+
+      harness.billPdf.failNext = true;
+      final outcome = await harness.container
+          .read(billApplicationServiceProvider)
+          .saveEdit(saved.id, _editedBillDraft());
+
+      expect(outcome.pdfGenerated, isFalse);
+      expect(outcome.bill.currentRevision, saved.currentRevision + 1);
+      expect(await harness.bills.getCurrentPdf(saved.id), isNull);
+      expect((await harness.bills.getById(saved.id))!.currentPdfPath, isNull);
+
+      harness.router.go('/bills/${saved.id}');
+      await harness.pump(tester);
+
+      expect(
+        find.text('PDF unavailable for the current revision.'),
+        findsOneWidget,
+      );
+      expect(find.text('Retry PDF'), findsOneWidget);
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.widgetWithText(OutlinedButton, 'Print'),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(harness.billPrint.calls, 0);
+
+      harness.router.go('/bills/${saved.id}/edit');
+      await _pumpUntil(tester, find.byKey(const Key('document-print-action')));
+      final retryAction = find.descendant(
+        of: find.byKey(const Key('document-save-action')),
+        matching: find.text('Retry PDF'),
+      );
+      expect(retryAction, findsOneWidget);
+      expect(_iconEnabled(tester), isFalse);
+
+      await tester.tap(retryAction);
+      await _pumpUntil(tester, find.text('Saved'));
+      expect(
+        harness.billPdf.attemptedRevisions.last,
+        outcome.bill.currentRevision,
+      );
+      expect(
+        (await harness.bills.getCurrentPdf(saved.id))!.revisionNumber,
+        outcome.bill.currentRevision,
+      );
     },
   );
 
@@ -284,6 +435,28 @@ Future<void> _pressShortcut(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.pump();
 }
 
+ChallanDraft _editedChallanDraft(Challan challan) => ChallanDraft(
+  financialYear: challan.financialYear,
+  challanDate: challan.challanDate,
+  company: challan.company,
+  partyId: challan.partyId!,
+  party: challan.party,
+  broker: challan.broker,
+  quality: challan.quality,
+  takaEntries: challan.takaEntries,
+  remarks: 'Revision ${challan.currentRevision + 1}',
+);
+
+BillDraft _editedBillDraft() => BillDraft(
+  billDate: DateTime.utc(2026, 8, 2),
+  supplyDate: DateTime.utc(2026, 8, 3),
+  dueDays: 30,
+  rate: ExactRate.parse('27.00'),
+  placeOfSupplyState: 'Gujarat',
+  placeOfSupplyStateCode: '24',
+  remark: 'Current Bill revision',
+);
+
 Future<void> _pumpUntil(
   WidgetTester tester,
   Finder finder, {
@@ -305,6 +478,7 @@ class _Harness {
     required this.container,
     required this.router,
     required this.challanPdf,
+    required this.billPdf,
     required this.challanPrint,
     required this.billPrint,
   });
@@ -316,6 +490,7 @@ class _Harness {
   final ProviderContainer container;
   final GoRouter router;
   final _ObservedChallanPdfService challanPdf;
+  final _ObservedBillPdfService billPdf;
   final _RecordingChallanPrintService challanPrint;
   final _RecordingBillPrintService billPrint;
 
@@ -375,6 +550,7 @@ class _Harness {
       container: container,
       router: router,
       challanPdf: observedPdf,
+      billPdf: billPdf,
       challanPrint: printChallan,
       billPrint: printBill,
     );
@@ -412,6 +588,12 @@ class _Harness {
         .challan;
   }
 
+  Future<Bill> saveBill(Challan challan) async {
+    final service = container.read(billApplicationServiceProvider);
+    final draft = await service.openOrCreateDraft(challan);
+    return (await service.finalise(draft.id, _editedBillDraft())).bill;
+  }
+
   Future<void> openNewChallan(WidgetTester tester) async {
     router.go('/parties/$partyId/challans/new');
     await pump(tester);
@@ -446,6 +628,8 @@ class _ObservedChallanPdfService implements ChallanPdfService {
   final bool failFirst;
   int calls = 0;
   bool persistedBeforeGenerate = false;
+  bool failNext = false;
+  final List<int> attemptedRevisions = [];
 
   @override
   Future<Uint8List> buildPdf(Challan challan) async =>
@@ -456,7 +640,9 @@ class _ObservedChallanPdfService implements ChallanPdfService {
     persistedBeforeGenerate =
         await repositoryLookup().getById(challan.id) != null;
     calls++;
-    if (failFirst && calls == 1) {
+    attemptedRevisions.add(challan.currentRevision);
+    if ((failFirst && calls == 1) || failNext) {
+      failNext = false;
       throw const FileSystemException('Synthetic Phase 5.1 PDF failure');
     }
     final directory = Directory(
@@ -488,6 +674,8 @@ class _ObservedBillPdfService implements BillPdfService {
   _ObservedBillPdfService(this.root);
 
   final Directory root;
+  bool failNext = false;
+  final List<int> attemptedRevisions = [];
 
   @override
   Future<Uint8List> buildPdf(Bill bill) async =>
@@ -495,6 +683,11 @@ class _ObservedBillPdfService implements BillPdfService {
 
   @override
   Future<GeneratedBillPdf> generateAndSave(Bill bill) async {
+    attemptedRevisions.add(bill.currentRevision);
+    if (failNext) {
+      failNext = false;
+      throw const FileSystemException('Synthetic Phase 5.1 Bill PDF failure');
+    }
     final directory = Directory(
       '${root.path}${Platform.pathSeparator}${bill.financialYear}'
       '${Platform.pathSeparator}Bills',
