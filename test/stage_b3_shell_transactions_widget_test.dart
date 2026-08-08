@@ -120,6 +120,22 @@ void main() {
     tester,
   ) async {
     await _pumpPreview(tester);
+    expect(find.text('+ New Challan'), findsNothing);
+    expect(find.text('New Challan'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('new-challan-action')),
+        matching: find.byIcon(Icons.add),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester.getCenter(find.byKey(const Key('transaction-search'))).dy,
+      closeTo(
+        tester.getCenter(find.byKey(const Key('refresh-transactions'))).dy,
+        12,
+      ),
+    );
     await tester.tap(find.byKey(const Key('new-challan-action')));
     await tester.pumpAndSettle();
     expect(find.text('Add Party'), findsOneWidget);

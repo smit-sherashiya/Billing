@@ -204,7 +204,7 @@ class _YearlyTransactionsScreenState
                   actions: [
                     SpeedyButton.primary(
                       key: const Key('new-challan-action'),
-                      label: '+ New Challan',
+                      label: 'New Challan',
                       icon: Icons.add,
                       onPressed: () => context.go('/parties'),
                     ),
@@ -262,66 +262,62 @@ class _YearlyTransactionsScreenState
                 ],
                 const SizedBox(height: SpeedySpacing.md),
                 Expanded(
-                  child: SpeedyCard(
-                    padding: EdgeInsets.zero,
-                    child: FutureBuilder<List<DocumentTransaction>>(
-                      future: _transactions,
-                      builder: (context, snapshot) {
-                        if (snapshot.connectionState != ConnectionState.done) {
-                          return const SpeedyLoadingState(
-                            message: 'Loading transactions…',
-                          );
-                        }
-                        if (snapshot.hasError) {
-                          return SingleChildScrollView(
-                            child: SpeedyErrorState(
-                              title: 'Transactions could not be loaded',
-                              message: '${snapshot.error}',
-                              onAction: _refresh,
-                            ),
-                          );
-                        }
-                        final all = snapshot.data ?? const [];
-                        if (all.isEmpty) {
-                          return SingleChildScrollView(
-                            child: SpeedyEmptyState(
-                              title: 'No transactions for $_financialYear',
-                              message:
-                                  'Create a Challan through Party Master. '
-                                  'Saved transactions will appear here.',
-                              icon: Icons.receipt_long_outlined,
-                              actionLabel: '+ New Challan',
-                              onAction: () => context.go('/parties'),
-                            ),
-                          );
-                        }
-                        final transactions = _filtered(all);
-                        if (transactions.isEmpty) {
-                          return SingleChildScrollView(
-                            child: SpeedyEmptyState(
-                              key: const Key('transaction-no-results'),
-                              title: 'No matching transactions',
-                              message:
-                                  'Try a different Party, document number, or '
-                                  'status filter.',
-                              icon: Icons.search_off_outlined,
-                              actionLabel: 'Clear filters',
-                              onAction: () => setState(() {
-                                _searchController.clear();
-                                _query = '';
-                                _status = null;
-                              }),
-                            ),
-                          );
-                        }
-                        return _TransactionList(
-                          transactions: transactions,
-                          onOpen: (transaction) => context.go(
-                            '/transactions/${transaction.sourceId}',
+                  child: FutureBuilder<List<DocumentTransaction>>(
+                    future: _transactions,
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState != ConnectionState.done) {
+                        return const SpeedyLoadingState(
+                          message: 'Loading transactions…',
+                        );
+                      }
+                      if (snapshot.hasError) {
+                        return SingleChildScrollView(
+                          child: SpeedyErrorState(
+                            title: 'Transactions could not be loaded',
+                            message: '${snapshot.error}',
+                            onAction: _refresh,
                           ),
                         );
-                      },
-                    ),
+                      }
+                      final all = snapshot.data ?? const [];
+                      if (all.isEmpty) {
+                        return SingleChildScrollView(
+                          child: SpeedyEmptyState(
+                            title: 'No transactions for $_financialYear',
+                            message:
+                                'Create a Challan through Party Master. '
+                                'Saved transactions will appear here.',
+                            icon: Icons.receipt_long_outlined,
+                            actionLabel: 'New Challan',
+                            onAction: () => context.go('/parties'),
+                          ),
+                        );
+                      }
+                      final transactions = _filtered(all);
+                      if (transactions.isEmpty) {
+                        return SingleChildScrollView(
+                          child: SpeedyEmptyState(
+                            key: const Key('transaction-no-results'),
+                            title: 'No matching transactions',
+                            message:
+                                'Try a different Party, document number, or '
+                                'status filter.',
+                            icon: Icons.search_off_outlined,
+                            actionLabel: 'Clear filters',
+                            onAction: () => setState(() {
+                              _searchController.clear();
+                              _query = '';
+                              _status = null;
+                            }),
+                          ),
+                        );
+                      }
+                      return _TransactionList(
+                        transactions: transactions,
+                        onOpen: (transaction) =>
+                            context.go('/transactions/${transaction.sourceId}'),
+                      );
+                    },
                   ),
                 ),
               ],
@@ -363,83 +359,112 @@ class _TransactionsToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final searchWidth = constraints.maxWidth >= 980
-          ? 300.0
+      final searchWidth = constraints.maxWidth >= 920
+          ? 280.0
           : constraints.maxWidth >= 620
-          ? 260.0
+          ? 240.0
           : constraints.maxWidth;
+      final search = KeyedSubtree(
+        key: const Key('transaction-search'),
+        child: SpeedySearchField(
+          controller: searchController,
+          hintText: 'Search Party or document number',
+          semanticLabel: 'Search transactions',
+          onChanged: queryChanged,
+        ),
+      );
+      final financialYear = SizedBox(
+        width: 148,
+        child: DropdownButtonFormField<String>(
+          key: ValueKey('transaction-fy-$selectedFinancialYear'),
+          initialValue: selectedFinancialYear,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Viewing FY'),
+          items: [
+            for (final year in years)
+              DropdownMenuItem(value: year, child: Text(year)),
+          ],
+          onChanged: financialYearChanged == null
+              ? null
+              : (value) {
+                  if (value != null) financialYearChanged!(value);
+                },
+        ),
+      );
+      final statusFilter = SizedBox(
+        width: 160,
+        child: DropdownButtonFormField<DocumentTransactionStatus?>(
+          key: const Key('transaction-status-filter'),
+          initialValue: status,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Status'),
+          items: [
+            const DropdownMenuItem(value: null, child: Text('All statuses')),
+            for (final value in DocumentTransactionStatus.values)
+              DropdownMenuItem(value: value, child: Text(value.label)),
+          ],
+          onChanged: statusChanged,
+        ),
+      );
+      final eligibility = Semantics(
+        label: '$eligibleCount eligible Bills for Sales Register export',
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: SpeedySpacing.xxs),
+          child: Text(
+            exportLoading
+                ? 'Checking Bills…'
+                : '$eligibleCount export eligible',
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      );
+      final exportAction = SpeedyButton.secondary(
+        key: const Key('export-sales-register'),
+        label: exportLoading ? 'Preparing…' : 'Export Sales Register',
+        icon: Icons.download_outlined,
+        onPressed: onExport,
+      );
+      final refreshAction = IconButton(
+        key: const Key('refresh-transactions'),
+        tooltip: 'Refresh Transactions',
+        onPressed: onRefresh,
+        icon: const Icon(Icons.refresh),
+      );
+      if (constraints.maxWidth >= 900) {
+        return Row(
+          children: [
+            Expanded(child: search),
+            const SizedBox(width: SpeedySpacing.xs),
+            financialYear,
+            const SizedBox(width: SpeedySpacing.xs),
+            statusFilter,
+            const SizedBox(width: SpeedySpacing.xs),
+            eligibility,
+            const SizedBox(width: SpeedySpacing.xs),
+            exportAction,
+            const SizedBox(width: SpeedySpacing.xxs),
+            refreshAction,
+          ],
+        );
+      }
       return Wrap(
         spacing: SpeedySpacing.xs,
         runSpacing: SpeedySpacing.xs,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          SizedBox(
-            key: const Key('transaction-search'),
-            width: searchWidth,
-            child: SpeedySearchField(
-              controller: searchController,
-              hintText: 'Search Party or document number',
-              semanticLabel: 'Search transactions',
-              onChanged: queryChanged,
-            ),
-          ),
-          SizedBox(
-            width: 160,
-            child: DropdownButtonFormField<String>(
-              key: ValueKey('transaction-fy-$selectedFinancialYear'),
-              initialValue: selectedFinancialYear,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Viewing FY'),
-              items: [
-                for (final year in years)
-                  DropdownMenuItem(value: year, child: Text(year)),
-              ],
-              onChanged: financialYearChanged == null
-                  ? null
-                  : (value) {
-                      if (value != null) financialYearChanged!(value);
-                    },
-            ),
-          ),
-          SizedBox(
-            width: 174,
-            child: DropdownButtonFormField<DocumentTransactionStatus?>(
-              key: const Key('transaction-status-filter'),
-              initialValue: status,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Status'),
-              items: [
-                const DropdownMenuItem(
-                  value: null,
-                  child: Text('All statuses'),
-                ),
-                for (final value in DocumentTransactionStatus.values)
-                  DropdownMenuItem(value: value, child: Text(value.label)),
-              ],
-              onChanged: statusChanged,
-            ),
-          ),
-          Semantics(
-            label: '$eligibleCount eligible Bills for Sales Register export',
-            child: SpeedyStatusChip(
-              label: exportLoading
-                  ? 'Checking Bills…'
-                  : '$eligibleCount export eligible',
-              kind: SpeedyStatusKind.neutral,
-              icon: Icons.table_view_outlined,
-            ),
-          ),
-          SpeedyButton.secondary(
-            key: const Key('export-sales-register'),
-            label: exportLoading ? 'Preparing…' : 'Export Sales Register',
-            icon: Icons.download_outlined,
-            onPressed: onExport,
-          ),
-          IconButton(
-            key: const Key('refresh-transactions'),
-            tooltip: 'Refresh Transactions',
-            onPressed: onRefresh,
-            icon: const Icon(Icons.refresh),
+          SizedBox(width: searchWidth, child: search),
+          financialYear,
+          statusFilter,
+          eligibility,
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              exportAction,
+              const SizedBox(width: SpeedySpacing.xxs),
+              refreshAction,
+            ],
           ),
         ],
       );

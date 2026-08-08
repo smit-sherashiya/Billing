@@ -181,7 +181,7 @@ class _DesktopSidebar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     key: const Key('desktop-sidebar'),
-    width: extended ? 240 : 80,
+    width: extended ? 224 : 76,
     color: SpeedyColors.primaryPressed,
     padding: const EdgeInsets.all(SpeedySpacing.sm),
     child: Column(
@@ -189,9 +189,21 @@ class _DesktopSidebar extends StatelessWidget {
         SizedBox(
           height: 44,
           child: extended
-              ? const Align(
+              ? Align(
                   alignment: Alignment.centerLeft,
-                  child: BrandMark(compact: true, onDarkBackground: true),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(SpeedyRadii.control),
+                    ),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: SpeedySpacing.xs,
+                        vertical: SpeedySpacing.xxs,
+                      ),
+                      child: BrandMark(compact: true, onDarkBackground: true),
+                    ),
+                  ),
                 )
               : const Tooltip(
                   message: AppBranding.applicationName,
