@@ -456,7 +456,7 @@ class BillRevisions extends Table {
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
-  static const currentSchemaVersion = 7;
+  static const currentSchemaVersion = 8;
 
   factory AppDatabase.local({DatabaseLocationService? location}) =>
       AppDatabase(_openConnection(location ?? const DatabaseLocationService()));
@@ -468,9 +468,10 @@ class AppDatabase extends _$AppDatabase {
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (migrator) async {
       await migrator.createAll();
+      await _createPasswordRecoveryChallengesTable();
     },
     onUpgrade: (migrator, from, to) async {
-      if (to != currentSchemaVersion || from < 1 || from > 6) {
+      if (to != currentSchemaVersion || from < 1 || from > 7) {
         throw StateError(
           'Unsupported database migration from version $from to $to.',
         );
@@ -525,12 +526,32 @@ class AppDatabase extends _$AppDatabase {
         await _addChallanDeclarationIfMissing();
         await _backfillLegacyChallanRevisionDeclarations();
       }
+      if (from < 8) {
+        await _createPasswordRecoveryChallengesTable();
+      }
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
       await customStatement('PRAGMA journal_mode = WAL');
       await _seedDefaultQualityIfEmpty();
     },
+  );
+
+  Future<void> _createPasswordRecoveryChallengesTable() => customStatement(
+    'CREATE TABLE IF NOT EXISTS password_recovery_challenges ('
+    'recovery_request_id TEXT NOT NULL PRIMARY KEY, '
+    'support_reference TEXT NOT NULL UNIQUE, '
+    'user_id INTEGER NOT NULL REFERENCES app_users(id) ON DELETE RESTRICT, '
+    'username_binding TEXT NOT NULL CHECK(length(username_binding) = 43), '
+    'request_nonce TEXT NOT NULL CHECK(length(request_nonce) = 43), '
+    'licence_identifier TEXT NOT NULL, '
+    'licence_token_version INTEGER NOT NULL CHECK(licence_token_version > 0), '
+    'application_version TEXT NOT NULL, '
+    "state TEXT NOT NULL CHECK(state IN ('pending', 'completed')), "
+    'request_expires_at INTEGER NOT NULL, '
+    'created_at INTEGER NOT NULL, '
+    'completed_at INTEGER NULL'
+    ')',
   );
 
   Future<void> _addChallanDeclarationIfMissing() async {

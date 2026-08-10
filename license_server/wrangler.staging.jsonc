@@ -13,6 +13,7 @@
     "required": [
       "LICENSE_SIGNING_PRIVATE_JWK",
       "ACTIVATION_CODE_PEPPER",
+      "RECOVERY_CODE_PEPPER",
       "ADMIN_API_TOKEN"
     ]
   },

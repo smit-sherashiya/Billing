@@ -19,6 +19,7 @@ privateJwk.alg = publicJwk.alg = "ES256";
 privateJwk.use = publicJwk.use = "sig";
 const adminToken = randomBytes(48).toString("base64url");
 const pepper = randomBytes(48).toString("base64url");
+const recoveryPepper = randomBytes(48).toString("base64url");
 
 const devVarsPath = path.join(root, ".dev.vars");
 const publicPath = path.join(generated, "local-e2e-public.jwk");
@@ -27,6 +28,7 @@ await writeFile(
   devVarsPath,
   `LICENSE_SIGNING_PRIVATE_JWK='${JSON.stringify(privateJwk)}'\n` +
     `ACTIVATION_CODE_PEPPER='${pepper}'\n` +
+    `RECOVERY_CODE_PEPPER='${recoveryPepper}'\n` +
     `ADMIN_API_TOKEN='${adminToken}'\n`,
   { mode: 0o600, flag: "w" },
 );

@@ -5,6 +5,8 @@ import '../../../app/app_branding.dart';
 import '../../../app/providers.dart';
 import '../../../shared/presentation/centered_auth_shell.dart';
 import '../domain/authentication_models.dart';
+import '../domain/password_policy.dart';
+import 'password_recovery_screen.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -20,6 +22,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _confirmController = TextEditingController();
   bool _showPassword = false;
   String? _error;
+  String? _success;
 
   @override
   void dispose() {
@@ -34,7 +37,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (coordinator.busy || !_formKey.currentState!.validate()) {
       return;
     }
-    setState(() => _error = null);
+    setState(() {
+      _error = null;
+      _success = null;
+    });
 
     if (!coordinator.hasProvisionedUser) {
       try {
@@ -68,6 +74,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               '${result.retryAfter?.inSeconds ?? 30} seconds.',
         _ => 'Invalid username or password',
       };
+    });
+  }
+
+  Future<void> _openPasswordRecovery() async {
+    _passwordController.clear();
+    final recovered = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (context) =>
+            PasswordRecoveryScreen(initialUsername: _usernameController.text),
+      ),
+    );
+    if (!mounted || recovered != true) return;
+    setState(() {
+      _error = null;
+      _success = 'Password changed successfully';
     });
   }
 
@@ -145,12 +166,24 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   if (value == null || value.isEmpty) {
                     return 'Password is required.';
                   }
-                  if (isProvisioning && value.length < 12) {
-                    return 'Use at least 12 characters.';
+                  if (isProvisioning &&
+                      !PasswordPolicy.meetsMinimumLength(value)) {
+                    return 'Use at least ${PasswordPolicy.minimumLength} characters.';
                   }
                   return null;
                 },
               ),
+              if (!isProvisioning) ...[
+                const SizedBox(height: 4),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    key: const Key('forgot-password-action'),
+                    onPressed: coordinator.busy ? null : _openPasswordRecovery,
+                    child: const Text('Forgot password?'),
+                  ),
+                ),
+              ],
               if (isProvisioning) ...[
                 const SizedBox(height: 16),
                 TextFormField(
@@ -171,6 +204,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               if (_error != null) ...[
                 const SizedBox(height: 16),
                 _Notice(message: _error!, isError: true),
+              ],
+              if (_success != null) ...[
+                const SizedBox(height: 16),
+                _Notice(message: _success!),
               ],
               const SizedBox(height: 24),
               FilledButton(

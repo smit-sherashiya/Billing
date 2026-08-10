@@ -14,6 +14,7 @@ let privateJwk = "";
 let publicJwk: JsonWebKey;
 const adminToken = "synthetic-admin-token-for-tests-only";
 const pepper = "synthetic-activation-pepper-for-tests-only";
+const recoveryPepper = "synthetic-recovery-pepper-for-tests-only";
 const deviceOne = "1".repeat(64);
 const deviceTwo = "2".repeat(64);
 const testBindings = env as unknown as Pick<
@@ -35,6 +36,7 @@ beforeEach(async () => {
   await testBindings.DB.batch([
     testBindings.DB.prepare("DELETE FROM request_rate_limits"),
     testBindings.DB.prepare("DELETE FROM administrative_audit_events"),
+    testBindings.DB.prepare("DELETE FROM password_recovery_requests"),
     testBindings.DB.prepare("DELETE FROM device_activations"),
     testBindings.DB.prepare("DELETE FROM licences"),
   ]);
@@ -185,6 +187,7 @@ describe("production licence Worker", () => {
       "licences",
       "device_activations",
       "administrative_audit_events",
+      "password_recovery_requests",
     ]));
     const licence = await createLicence();
     await activate(licence.activationCode, deviceOne);
@@ -204,6 +207,7 @@ function testEnv(): Env {
     ...testBindings,
     LICENSE_SIGNING_PRIVATE_JWK: privateJwk,
     ACTIVATION_CODE_PEPPER: pepper,
+    RECOVERY_CODE_PEPPER: recoveryPepper,
     ADMIN_API_TOKEN: adminToken,
   };
 }

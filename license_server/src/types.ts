@@ -8,6 +8,7 @@ export interface Env {
   MINIMUM_SUPPORTED_APP_VERSION: string;
   LICENSE_SIGNING_PRIVATE_JWK: string;
   ACTIVATION_CODE_PEPPER: string;
+  RECOVERY_CODE_PEPPER: string;
   ADMIN_API_TOKEN: string;
 }
 
@@ -58,4 +59,51 @@ export interface SignedEnvelope {
   payload: string;
   signature: string;
   key_id: string;
+}
+
+export type PasswordRecoveryState =
+  | "pending"
+  | "authorized"
+  | "consumed"
+  | "cancelled"
+  | "expired";
+
+export interface PasswordRecoveryRequestRow {
+  request_id: string;
+  support_reference: string;
+  licence_id: string;
+  device_hash: string;
+  username_binding: string;
+  request_nonce: string;
+  licence_token_version: number;
+  application_version: string;
+  state: PasswordRecoveryState;
+  created_at: string;
+  request_expires_at: string;
+  authorization_code_hmac: string | null;
+  authorized_at: string | null;
+  authorization_expires_at: string | null;
+  failed_code_attempts: number;
+  consumed_at: string | null;
+  cancelled_at: string | null;
+  administrator_identifier: string | null;
+  support_reason: string | null;
+}
+
+export interface PasswordRecoveryGrantClaims {
+  alg: "ES256";
+  typ: "speedybill-password-recovery-grant-v1";
+  grant_id: string;
+  recovery_request_id: string;
+  product_id: string;
+  licence_id: string;
+  device_hash: string;
+  username_binding: string;
+  request_nonce: string;
+  licence_token_version: number;
+  issued_at: string;
+  expires_at: string;
+  one_time: true;
+  signing_key_id: string;
+  critical: string[];
 }

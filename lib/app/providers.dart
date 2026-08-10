@@ -11,7 +11,10 @@ import '../core/services/device_identity_service.dart';
 import '../core/services/document_pdf_storage_service.dart';
 import '../core/services/managed_file_storage_service.dart';
 import '../features/authentication/data/drift_authentication_repository.dart';
+import '../features/authentication/data/drift_password_recovery_repository.dart';
+import '../features/authentication/data/http_password_recovery_service.dart';
 import '../features/authentication/domain/authentication_repository.dart';
+import '../features/authentication/domain/password_recovery_service.dart';
 import '../features/backup/application/backup_controller.dart';
 import '../features/backup/application/backup_operation_gate.dart';
 import '../features/backup/application/backup_service.dart';
@@ -171,6 +174,21 @@ final authenticationRepositoryProvider = Provider<AuthenticationRepository>(
   (ref) => DriftAuthenticationRepository(
     ref.watch(databaseProvider),
     ref.watch(passwordHasherProvider),
+  ),
+);
+
+final passwordRecoveryRepositoryProvider =
+    Provider<DriftPasswordRecoveryRepository>(
+      (ref) => DriftPasswordRecoveryRepository(ref.watch(databaseProvider)),
+    );
+
+final passwordRecoveryServiceProvider = Provider<PasswordRecoveryService>(
+  (ref) => HttpPasswordRecoveryService(
+    configuration: LicenseClientConfiguration.fromEnvironment(),
+    licenseRepository: ref.watch(licenseRepositoryProvider),
+    deviceIdentityService: ref.watch(deviceIdentityServiceProvider),
+    recoveryRepository: ref.watch(passwordRecoveryRepositoryProvider),
+    passwordHasher: ref.watch(passwordHasherProvider),
   ),
 );
 

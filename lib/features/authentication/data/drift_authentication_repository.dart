@@ -4,6 +4,7 @@ import '../../../core/database/app_database.dart';
 import '../../../core/security/password_hasher.dart';
 import '../domain/authentication_models.dart';
 import '../domain/authentication_repository.dart';
+import '../domain/password_policy.dart';
 
 class DriftAuthenticationRepository implements AuthenticationRepository {
   DriftAuthenticationRepository(
@@ -127,10 +128,8 @@ class DriftAuthenticationRepository implements AuthenticationRepository {
     required String currentPassword,
     required String newPassword,
   }) async {
-    if (newPassword.length < 12) {
-      throw const FormatException(
-        'Password must contain at least 12 characters.',
-      );
+    if (!PasswordPolicy.meetsMinimumLength(newPassword)) {
+      throw const FormatException(PasswordPolicy.minimumLengthMessage);
     }
     if (!await confirmPassword(userId: userId, password: currentPassword)) {
       return false;
@@ -185,10 +184,8 @@ class DriftAuthenticationRepository implements AuthenticationRepository {
         'Use 3–64 letters, numbers, dots, underscores, or hyphens.',
       );
     }
-    if (password.length < 12) {
-      throw const FormatException(
-        'Password must contain at least 12 characters.',
-      );
+    if (!PasswordPolicy.meetsMinimumLength(password)) {
+      throw const FormatException(PasswordPolicy.minimumLengthMessage);
     }
 
     final passwordHash = await _passwordHasher.hash(password);
