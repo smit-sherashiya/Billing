@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../app/providers.dart';
+import '../../../shared/presentation/design_system/design_system.dart';
 import '../../../shared/presentation/desktop_shell.dart';
+import '../application/restore_controller.dart';
 import '../domain/backup_models.dart';
 
 class RestoreDataScreen extends ConsumerStatefulWidget {
@@ -19,7 +21,7 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
   @override
   void initState() {
     super.initState();
-    Future<void>.microtask(() => ref.read(restoreControllerProvider).load());
+    Future<void>.microtask(() => ref.read(restoreControllerProvider).refresh());
   }
 
   Future<void> _beginRestore(BackupRestorePoint point) async {
@@ -106,110 +108,121 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
   @override
   Widget build(BuildContext context) {
     final controller = ref.watch(restoreControllerProvider);
+    final selectedPoint = controller.restorePoints
+        .where((item) => item.id == _selectedId && item.canRestore)
+        .firstOrNull;
     return DesktopShell(
       selectedIndex: null,
       title: 'Restore Data',
-      child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Restore Data',
-              style: Theme.of(context).textTheme.headlineLarge,
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Choose a validated local restore point. PDF and Excel files '
-              'are stored separately and are not changed by restore.',
-            ),
-            const SizedBox(height: 18),
-            if (controller.loading)
-              const Expanded(child: Center(child: CircularProgressIndicator()))
-            else if (controller.error != null)
-              Expanded(
-                child: Center(
-                  child: Text(
-                    controller.error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ),
-              )
-            else if (controller.restorePoints.isEmpty)
-              const Expanded(
-                child: Center(
-                  child: Text('No local restore points available.'),
-                ),
-              )
-            else
-              Expanded(
-                child: ListView.separated(
-                  itemCount: controller.restorePoints.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1),
-                  itemBuilder: (context, index) {
-                    final point = controller.restorePoints[index];
-                    final manifest = point.manifest;
-                    final valid = point.canRestore && manifest != null;
-                    final selected = point.id == _selectedId;
-                    return ListTile(
-                      selected: selected,
-                      enabled: valid && !controller.restoring,
-                      onTap: valid && !controller.restoring
-                          ? () => setState(() => _selectedId = point.id)
-                          : null,
-                      leading: Icon(
-                        selected
-                            ? Icons.radio_button_checked
-                            : Icons.radio_button_unchecked,
-                      ),
-                      title: Text(
-                        valid
-                            ? _dateTime(manifest.createdAtUtc)
-                            : 'Invalid restore point',
-                      ),
-                      subtitle: Text(
-                        valid
-                            ? '${manifest.type.label} - Validated - '
-                                  'App ${manifest.applicationVersion}'
-                            : 'Validation failed; this restore point cannot '
-                                  'be used.',
-                      ),
-                      trailing: Icon(
-                        valid
-                            ? Icons.storage_outlined
-                            : Icons.warning_amber_rounded,
-                      ),
-                    );
-                  },
+      child: LayoutBuilder(
+        builder: (context, constraints) => Padding(
+          padding: EdgeInsets.all(
+            SpeedyLayout.pageGutterFor(constraints.maxWidth),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SpeedyPageHeader(
+                title: 'Restore Data',
+                subtitle:
+                    'Choose a validated local restore point. PDF and Excel '
+                    'files are stored separately and are not changed.',
+              ),
+              const SizedBox(height: SpeedySpacing.md),
+              Expanded(child: _restorePointContent(controller)),
+              const SizedBox(height: SpeedySpacing.md),
+              Align(
+                alignment: Alignment.centerRight,
+                child: SpeedyButton.primary(
+                  key: const Key('restore-selected-action'),
+                  label: controller.restoring
+                      ? 'Restoring...'
+                      : 'Restore Selected',
+                  icon: Icons.restore,
+                  onPressed: controller.restoring || selectedPoint == null
+                      ? null
+                      : () => _beginRestore(selectedPoint),
                 ),
               ),
-            const SizedBox(height: 16),
-            Align(
-              alignment: Alignment.centerRight,
-              child: FilledButton.icon(
-                onPressed: controller.restoring
-                    ? null
-                    : () {
-                        final point = controller.restorePoints
-                            .where((item) => item.id == _selectedId)
-                            .firstOrNull;
-                        if (point != null) _beginRestore(point);
-                      },
-                icon: controller.restoring
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.restore),
-                label: Text(
-                  controller.restoring ? 'Restoring...' : 'Restore Selected',
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
+      ),
+    );
+  }
+
+  Widget _restorePointContent(RestoreController controller) {
+    if (controller.loading) {
+      return const SpeedyLoadingState(message: 'Loading restore points…');
+    }
+    if (controller.error case final error?) {
+      return SpeedyErrorState(
+        title: 'Restore points could not be loaded',
+        message: error,
+        onAction: controller.refresh,
+      );
+    }
+    if (controller.restorePoints.isEmpty) {
+      return const SpeedyEmptyState(
+        icon: Icons.restore_outlined,
+        title: 'No local restore points',
+        message: 'Validated automatic and manual backups will appear here.',
+      );
+    }
+    return SurfacePanel(
+      padding: EdgeInsets.zero,
+      child: ListView.separated(
+        itemCount: controller.restorePoints.length,
+        separatorBuilder: (_, _) => const Divider(height: 1),
+        itemBuilder: (context, index) {
+          final point = controller.restorePoints[index];
+          final manifest = point.manifest;
+          final valid = point.canRestore && manifest != null;
+          return ListTile(
+            key: ValueKey('restore-point-${point.id}'),
+            minTileHeight: 60,
+            selected: point.id == _selectedId,
+            selectedTileColor: SpeedyColors.primaryTint,
+            enabled: valid && !controller.restoring,
+            onTap: valid && !controller.restoring
+                ? () => setState(() => _selectedId = point.id)
+                : null,
+            leading: Icon(
+              point.id == _selectedId
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_unchecked,
+            ),
+            title: Text(
+              valid
+                  ? _dateTime(manifest.createdAtUtc)
+                  : 'Invalid restore point',
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                fontWeight: SpeedyTypography.semiBold,
+              ),
+            ),
+            subtitle: valid
+                ? Text(
+                    '${manifest.type.label} \u00B7 Validated \u00B7 '
+                    'App ${manifest.applicationVersion}',
+                  )
+                : const Text(
+                    'Validation failed; this restore point cannot be used.',
+                  ),
+            trailing: valid
+                ? const Tooltip(
+                    message: 'Validated restore point',
+                    child: Icon(
+                      Icons.verified_outlined,
+                      semanticLabel: 'Validated restore point',
+                      color: SpeedyColors.success,
+                    ),
+                  )
+                : const SpeedyStatusChip(
+                    label: 'Unavailable',
+                    kind: SpeedyStatusKind.error,
+                  ),
+          );
+        },
       ),
     );
   }

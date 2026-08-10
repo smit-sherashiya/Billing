@@ -42,6 +42,25 @@ void main() {
     expect(await harness.service.createAutomaticIfEligible(), isNotNull);
   });
 
+  test(
+    'manual backup is created after today\'s automatic backup and discovered',
+    () async {
+      final automatic = await harness.service.createAutomaticIfEligible();
+      final manual = await harness.service.create(BackupType.manual);
+
+      expect(automatic, isNotNull);
+      expect(manual.restorePoint.canRestore, isTrue);
+      expect(manual.restorePoint.manifest!.type, BackupType.manual);
+      final points = await harness.service.listRestorePoints();
+      expect(points, hasLength(2));
+      expect(
+        points.map((point) => point.manifest!.type),
+        containsAll([BackupType.automatic, BackupType.manual]),
+      );
+      expect(await harness.service.createAutomaticIfEligible(), isNull);
+    },
+  );
+
   test('manual backup contains only database and versioned manifest', () async {
     await harness.insertMarker('authoritative-row');
     final pdf = File(p.join(harness.root.path, 'Challan_1.pdf'));
@@ -71,6 +90,10 @@ void main() {
     expect(manifest.schemaVersion, AppDatabase.currentSchemaVersion);
     expect(manifest.databaseSizeBytes, greaterThan(0));
     expect(manifest.databaseSha256, hasLength(64));
+    expect(
+      (await harness.service.listRestorePoints()).single.packagePath,
+      result.restorePoint.packagePath,
+    );
 
     final extracted = await harness.store.extractDatabase(result.restorePoint);
     final database = sqlite.sqlite3.open(
@@ -210,15 +233,24 @@ void main() {
     final platform = _BlockingPlatformService();
     final controller = BackupController(harness.serviceWithPlatform(platform));
     addTearDown(controller.dispose);
+    final states = <BackupUiStatus>[controller.status];
+    controller.addListener(() => states.add(controller.status));
 
     final first = controller.backupNow();
     await platform.entered.future;
+    expect(controller.status, BackupUiStatus.running);
     final repeated = controller.backupNow();
     await repeated;
     platform.release.complete();
     await first;
 
     expect(platform.criticalEntries, 1);
+    expect(states, [
+      BackupUiStatus.idle,
+      BackupUiStatus.running,
+      BackupUiStatus.success,
+    ]);
+    expect(controller.lastSuccessfulBackupUtc, harness.now);
     expect(
       (await harness.store.listRestorePoints()).where(
         (point) => point.canRestore,
@@ -226,6 +258,34 @@ void main() {
       hasLength(1),
     );
   });
+
+  test(
+    'failed Backup Now returns to an actionable state and can retry',
+    () async {
+      final platform = _FailOncePlatformService();
+      final controller = BackupController(
+        harness.serviceWithPlatform(platform),
+      );
+      addTearDown(controller.dispose);
+
+      await controller.backupNow();
+      expect(controller.status, BackupUiStatus.failure);
+      expect(controller.running, isFalse);
+      expect(controller.message, 'Backup could not be completed.');
+      expect(await harness.service.listRestorePoints(), isEmpty);
+
+      harness.now = harness.now.add(const Duration(seconds: 1));
+      await controller.backupNow();
+      expect(controller.status, BackupUiStatus.success);
+      expect(controller.running, isFalse);
+      expect(
+        (await harness.service.listRestorePoints()).where(
+          (point) => point.canRestore,
+        ),
+        hasLength(1),
+      );
+    },
+  );
 
   test('backup failure never changes authoritative business data', () async {
     await harness.insertMarker('unchanged');
@@ -356,5 +416,20 @@ class _BlockingPlatformService implements BackupPlatformService {
     criticalEntries++;
     entered.complete();
     await release.future;
+  }
+}
+
+class _FailOncePlatformService implements BackupPlatformService {
+  var _failed = false;
+
+  @override
+  Future<void> restartApplication() async {}
+
+  @override
+  Future<void> setCriticalWrite(bool critical) async {
+    if (critical && !_failed) {
+      _failed = true;
+      throw const FileSystemException('Synthetic first-write failure.');
+    }
   }
 }

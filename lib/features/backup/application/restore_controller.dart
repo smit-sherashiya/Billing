@@ -21,8 +21,12 @@ class RestoreController extends ChangeNotifier {
   RestoreResult? result;
   String? error;
 
-  Future<void> load() async {
-    if (_loaded || loading || restoring) return;
+  Future<void> load() => _load(force: false);
+
+  Future<void> refresh() => _load(force: true);
+
+  Future<void> _load({required bool force}) async {
+    if ((!force && _loaded) || loading || restoring) return;
     loading = true;
     error = null;
     notifyListeners();
