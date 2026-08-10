@@ -211,6 +211,26 @@ String formatPaise(int paise) {
   return '$sign${absolute ~/ 100}.${(absolute % 100).toString().padLeft(2, '0')}';
 }
 
+String formatIndianPaise(int paise) {
+  final sign = paise < 0 ? '-' : '';
+  final absolute = paise.abs();
+  final whole = (absolute ~/ 100).toString();
+  final grouped = whole.length <= 3
+      ? whole
+      : '${_groupIndianDigits(whole.substring(0, whole.length - 3))},'
+            '${whole.substring(whole.length - 3)}';
+  return '$sign$grouped.${(absolute % 100).toString().padLeft(2, '0')}';
+}
+
+String _groupIndianDigits(String digits) {
+  final groups = <String>[];
+  for (var end = digits.length; end > 0; end -= 2) {
+    final start = end - 2 < 0 ? 0 : end - 2;
+    groups.add(digits.substring(start, end));
+  }
+  return groups.reversed.join(',');
+}
+
 String formatMilliRate(int millis) {
   final whole = millis ~/ 1000;
   final fraction = (millis % 1000).toString().padLeft(3, '0');

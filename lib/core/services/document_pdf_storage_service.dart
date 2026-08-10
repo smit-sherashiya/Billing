@@ -16,19 +16,22 @@ enum PdfDocumentKind {
 }
 
 class StoredPdfFiles {
-  const StoredPdfFiles({
-    required this.revisionFilePath,
-    required this.latestFilePath,
-  });
+  const StoredPdfFiles({required this.currentFilePath});
 
-  final String revisionFilePath;
-  final String latestFilePath;
+  final String currentFilePath;
 }
 
+typedef PdfProcessLauncher =
+    Future<void> Function(String executable, List<String> arguments);
+
 class DocumentPdfStorageService {
-  DocumentPdfStorageService(this._folderRepository);
+  DocumentPdfStorageService(
+    this._folderRepository, {
+    PdfProcessLauncher? processLauncher,
+  }) : _processLauncher = processLauncher ?? _launchProcess;
 
   final PdfFolderRepository _folderRepository;
+  final PdfProcessLauncher _processLauncher;
 
   Future<String> latestFilePath({
     required PdfDocumentKind kind,
@@ -52,28 +55,60 @@ class DocumentPdfStorageService {
     if (bytes.isEmpty) {
       throw const FileSystemException('The generated PDF is empty.');
     }
+    if (revisionNumber <= 0) {
+      throw ArgumentError.value(revisionNumber, 'revisionNumber');
+    }
     final directory = await _documentDirectory(kind, financialYear);
     await directory.create(recursive: true);
     final prefix = '${kind.filePrefix}_${_safeNumber(documentNumber)}';
-    final revisionPrefix =
-        '${prefix}_r${revisionNumber.toString().padLeft(3, '0')}';
-    var revision = File(p.join(directory.path, '$revisionPrefix.pdf'));
-    if (await revision.exists()) {
-      revision = File(
-        p.join(
-          directory.path,
-          '${revisionPrefix}_g'
-          '${DateTime.now().toUtc().microsecondsSinceEpoch}.pdf',
-        ),
-      );
-    }
-    final latest = File(p.join(directory.path, '$prefix.pdf'));
+    final current = File(p.join(directory.path, '$prefix.pdf'));
 
-    await _writeAtomically(revision, bytes, overwrite: false);
-    await _writeAtomically(latest, bytes, overwrite: true);
-    return StoredPdfFiles(
-      revisionFilePath: revision.path,
-      latestFilePath: latest.path,
+    await _writeAtomically(current, bytes);
+    // Generated-document metadata records the canonical current file.
+    // Historical document data remains in database revisions and can be
+    // rendered explicitly without accumulating user-visible _rXXX files.
+    return StoredPdfFiles(currentFilePath: current.path);
+  }
+
+  Future<bool> currentFileExists({
+    required PdfDocumentKind kind,
+    required String financialYear,
+    required int documentNumber,
+  }) async {
+    final path = await latestFilePath(
+      kind: kind,
+      financialYear: financialYear,
+      documentNumber: documentNumber,
+    );
+    return File(path).exists();
+  }
+
+  Future<void> openPdf(String filePath) async {
+    final file = File(filePath);
+    if (!await file.exists()) {
+      throw FileSystemException('The current PDF is missing.', file.path);
+    }
+    if (Platform.isWindows) {
+      await _processLauncher('rundll32.exe', [
+        'url.dll,FileProtocolHandler',
+        file.path,
+      ]);
+      return;
+    }
+    await _processLauncher(Platform.isMacOS ? 'open' : 'xdg-open', [file.path]);
+  }
+
+  Future<void> openDocumentFolder({
+    required PdfDocumentKind kind,
+    required String financialYear,
+    required int documentNumber,
+  }) async {
+    await openFolder(
+      await latestFilePath(
+        kind: kind,
+        financialYear: financialYear,
+        documentNumber: documentNumber,
+      ),
     );
   }
 
@@ -81,32 +116,29 @@ class DocumentPdfStorageService {
     final file = File(filePath);
     final directory = file.parent;
     if (!await directory.exists()) {
-      throw FileSystemException(
-        'The PDF folder is no longer available.',
-        directory.path,
-      );
+      await directory.create(recursive: true);
     }
     if (Platform.isWindows) {
-      final result = await Process.run(
+      await _processLauncher(
         'explorer.exe',
         await file.exists() ? ['/select,', file.path] : [directory.path],
       );
-      if (result.exitCode != 0) {
-        throw ProcessException(
-          'explorer.exe',
-          [directory.path],
-          '${result.stderr}',
-          result.exitCode,
-        );
-      }
       return;
     }
-    final executable = Platform.isMacOS ? 'open' : 'xdg-open';
-    final result = await Process.run(executable, [directory.path]);
+    await _processLauncher(Platform.isMacOS ? 'open' : 'xdg-open', [
+      directory.path,
+    ]);
+  }
+
+  static Future<void> _launchProcess(
+    String executable,
+    List<String> arguments,
+  ) async {
+    final result = await Process.run(executable, arguments);
     if (result.exitCode != 0) {
       throw ProcessException(
         executable,
-        [directory.path],
+        arguments,
         '${result.stderr}',
         result.exitCode,
       );
@@ -143,11 +175,7 @@ class DocumentPdfStorageService {
     return sanitized;
   }
 
-  Future<void> _writeAtomically(
-    File target,
-    Uint8List bytes, {
-    required bool overwrite,
-  }) async {
+  Future<void> _writeAtomically(File target, Uint8List bytes) async {
     final directory = target.parent;
     await directory.create(recursive: true);
     final stamp = DateTime.now().toUtc().microsecondsSinceEpoch;
@@ -158,12 +186,6 @@ class DocumentPdfStorageService {
     try {
       await temporary.writeAsBytes(bytes, flush: true);
       final exists = await target.exists();
-      if (exists && !overwrite) {
-        throw FileSystemException(
-          'The revision PDF already exists.',
-          target.path,
-        );
-      }
       if (!exists) {
         await temporary.rename(target.path);
         return;

@@ -15,12 +15,12 @@ const salesRegisterHeadings = <String>[
   'Party GSTIN',
   'Total Taka',
   'Total Metres',
+  'Unit',
   'Rate',
   'Taxable Amount',
   'CGST Amount',
   'SGST Amount',
   'Bill Amount',
-  'Status',
   'Remark',
 ];
 

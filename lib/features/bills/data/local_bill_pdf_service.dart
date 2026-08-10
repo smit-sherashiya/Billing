@@ -14,10 +14,13 @@ import '../domain/bill_pdf_service.dart';
 import '../domain/bill_validation_service.dart';
 
 class LocalBillPdfService implements BillPdfService {
+  static const reservedGoodsTableHeight = 96.0;
+
   LocalBillPdfService({
     Future<Directory> Function()? supportDirectory,
     DocumentPdfStorageService? storageService,
     Future<Uint8List?> Function(String? assetId)? assetLoader,
+    Future<bool> Function()? copyLabelsEnabledLoader,
   }) : _storageService =
            storageService ??
            DocumentPdfStorageService(
@@ -29,11 +32,13 @@ class LocalBillPdfService implements BillPdfService {
              ),
            ),
        _supportDirectory = supportDirectory,
-       _assetLoader = assetLoader;
+       _assetLoader = assetLoader,
+       _copyLabelsEnabledLoader = copyLabelsEnabledLoader;
 
   final DocumentPdfStorageService _storageService;
   final Future<Directory> Function()? _supportDirectory;
   final Future<Uint8List?> Function(String? assetId)? _assetLoader;
+  final Future<bool> Function()? _copyLabelsEnabledLoader;
 
   @override
   Future<Uint8List> buildPdf(Bill bill) async {
@@ -51,6 +56,7 @@ class LocalBillPdfService implements BillPdfService {
       assetId: bill.company.logoAssetId,
     );
     final signature = await _loadImage(bill.company.signatureImagePath);
+    final copyLabelsEnabled = await _copyLabelsEnabledLoader?.call() ?? true;
     final document = pw.Document(
       compress: false,
       title: 'Tax Invoice ${bill.documentNumber}',
@@ -61,7 +67,8 @@ class LocalBillPdfService implements BillPdfService {
       pw.Page(
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(20),
-        build: (context) => _page(bill, logo, signature),
+        build: (context) =>
+            _page(bill, logo, signature, copyLabelsEnabled: copyLabelsEnabled),
       ),
     );
     return document.save();
@@ -83,8 +90,8 @@ class LocalBillPdfService implements BillPdfService {
       bytes: bytes,
     );
     return GeneratedBillPdf(
-      filePath: files.revisionFilePath,
-      latestFilePath: files.latestFilePath,
+      filePath: files.currentFilePath,
+      latestFilePath: files.currentFilePath,
       contentSha256: sha256.convert(bytes).toString(),
       bytes: bytes,
     );
@@ -107,7 +114,12 @@ class LocalBillPdfService implements BillPdfService {
     }
   }
 
-  pw.Widget _page(Bill bill, pw.MemoryImage? logo, pw.MemoryImage? signature) {
+  pw.Widget _page(
+    Bill bill,
+    pw.MemoryImage? logo,
+    pw.MemoryImage? signature, {
+    required bool copyLabelsEnabled,
+  }) {
     final company = bill.company;
     final party = bill.party;
     final calculation = bill.calculation!;
@@ -219,8 +231,8 @@ class LocalBillPdfService implements BillPdfService {
                         alignment: pw.Alignment.centerRight,
                       ),
                       _fit(
-                        'Bill No: ${bill.documentNumber}',
-                        size: 9.5,
+                        'BILL NO. ${bill.documentNumber}',
+                        size: 12,
                         bold: true,
                         alignment: pw.Alignment.centerRight,
                       ),
@@ -303,6 +315,10 @@ class LocalBillPdfService implements BillPdfService {
                     'Broker: ${bill.broker.brokerName ?? 'Direct / No Broker'}',
                   ]),
                 ),
+                if (copyLabelsEnabled) ...[
+                  _verticalRule(),
+                  pw.SizedBox(width: 132, child: _copyLabels()),
+                ],
               ],
             ),
           ),
@@ -390,7 +406,7 @@ class LocalBillPdfService implements BillPdfService {
                                 ),
                               ),
                               pw.Text(
-                                'Rs. ${formatPaise(calculation.finalAmountPaise)}',
+                                'Rs. ${_formatPdfPaise(calculation.finalAmountPaise)}',
                                 style: pw.TextStyle(
                                   fontSize: 9.5,
                                   fontWeight: pw.FontWeight.bold,
@@ -425,23 +441,23 @@ class LocalBillPdfService implements BillPdfService {
                       crossAxisAlignment: pw.CrossAxisAlignment.start,
                       children: [
                         _label('Bank Details'),
-                        _fit(
-                          'Bank: ${company.bankName ?? '-'} | '
-                          'A/c Name: ${company.accountHolderName ?? '-'}',
-                          size: 7.6,
+                        pw.SizedBox(height: 3),
+                        _bankRow('Bank', company.bankName),
+                        _bankRow('Account Name', company.accountHolderName),
+                        _bankRow('Account No.', company.accountNumber),
+                        _bankRow(
+                          'IFSC / Branch',
+                          _join([company.ifscCode, company.branch]),
                         ),
-                        _fit(
-                          'A/c No: ${company.accountNumber ?? '-'} | '
-                          'IFSC: ${company.ifscCode ?? '-'} | '
-                          'Branch: ${company.branch ?? '-'}',
-                          size: 7.6,
-                        ),
-                        pw.SizedBox(height: 8),
+                        pw.SizedBox(height: 7),
+                        _rule(color: PdfColors.grey400, width: 0.4),
+                        pw.SizedBox(height: 6),
                         _label('Terms and Conditions'),
+                        pw.SizedBox(height: 3),
                         pw.Text(
                           company.invoiceTerms ?? '-',
-                          maxLines: 6,
-                          style: const pw.TextStyle(fontSize: 7.2),
+                          maxLines: 8,
+                          style: const pw.TextStyle(fontSize: 7.4),
                         ),
                         pw.Spacer(),
                         pw.Text(
@@ -576,13 +592,13 @@ class LocalBillPdfService implements BillPdfService {
             ),
             _cell(bill.quality.unit, height: 29, fontSize: 9),
             _cell(
-              formatPaise(bill.rate!.paisePerMetre),
+              _formatPdfPaise(bill.rate!.paisePerMetre),
               right: true,
               height: 29,
               fontSize: 9,
             ),
             _cell(
-              formatPaise(calculation.taxableAmountPaise),
+              _formatPdfPaise(calculation.taxableAmountPaise),
               right: true,
               height: 29,
               fontSize: 9,
@@ -591,14 +607,14 @@ class LocalBillPdfService implements BillPdfService {
         ),
         pw.TableRow(
           children: [
-            _cell('', height: 20),
-            _cell('', height: 20),
-            _cell('', height: 20),
-            _cell('', height: 20),
-            _cell('', height: 20),
-            _cell('', height: 20),
-            _cell('', height: 20),
-            _cell('', height: 20),
+            _cell('', height: reservedGoodsTableHeight),
+            _cell('', height: reservedGoodsTableHeight),
+            _cell('', height: reservedGoodsTableHeight),
+            _cell('', height: reservedGoodsTableHeight),
+            _cell('', height: reservedGoodsTableHeight),
+            _cell('', height: reservedGoodsTableHeight),
+            _cell('', height: reservedGoodsTableHeight),
+            _cell('', height: reservedGoodsTableHeight),
           ],
         ),
         pw.TableRow(
@@ -624,7 +640,7 @@ class LocalBillPdfService implements BillPdfService {
             _cell(bill.quality.unit, bold: true, height: 24, fontSize: 9),
             _cell('', height: 24),
             _cell(
-              formatPaise(calculation.taxableAmountPaise),
+              _formatPdfPaise(calculation.taxableAmountPaise),
               bold: true,
               right: true,
               height: 24,
@@ -673,8 +689,48 @@ class LocalBillPdfService implements BillPdfService {
     ],
   );
 
+  pw.Widget _copyLabels() => pw.Padding(
+    padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+    child: pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.end,
+      children: [
+        _fit(
+          'Original for Buyer',
+          size: 6.8,
+          alignment: pw.Alignment.centerRight,
+        ),
+        _fit(
+          'Duplicate for Supplier/Trans.',
+          size: 6.8,
+          alignment: pw.Alignment.centerRight,
+        ),
+        _fit(
+          'Triplicate for Supplier',
+          size: 6.8,
+          alignment: pw.Alignment.centerRight,
+        ),
+      ],
+    ),
+  );
+
+  pw.Widget _bankRow(String label, String? value) => pw.Padding(
+    padding: const pw.EdgeInsets.only(top: 1.5),
+    child: pw.Row(
+      children: [
+        pw.SizedBox(
+          width: 64,
+          child: pw.Text(
+            label,
+            style: pw.TextStyle(fontSize: 7.4, fontWeight: pw.FontWeight.bold),
+          ),
+        ),
+        pw.Expanded(child: _fit(value ?? '-', size: 7.4)),
+      ],
+    ),
+  );
+
   pw.Widget _amountRow(String label, int paise, {bool bold = false}) {
-    final value = formatPaise(paise);
+    final value = _formatPdfPaise(paise);
     return _plainRow(label, 'Rs. $value', bold: bold);
   }
 
@@ -724,6 +780,18 @@ class LocalBillPdfService implements BillPdfService {
       pw.Container(height: width, color: color);
   pw.Widget _verticalRule() =>
       pw.Container(width: 0.6, color: PdfColors.grey700);
+
+  String _formatPdfPaise(int paise) {
+    final negative = paise < 0;
+    final absolute = paise.abs();
+    final rupees = absolute ~/ 100;
+    final fraction = (absolute % 100).toString().padLeft(2, '0');
+    final digits = rupees.toString();
+    final grouped = digits.length <= 3
+        ? digits
+        : '${digits.substring(0, digits.length - 3).replaceAllMapped(RegExp(r'(\d)(?=(\d{2})+(?!\d))'), (match) => '${match[1]},')},${digits.substring(digits.length - 3)}';
+    return '${negative ? '-' : ''}$grouped.$fraction';
+  }
 
   String _join(List<String?> values) => values
       .whereType<String>()

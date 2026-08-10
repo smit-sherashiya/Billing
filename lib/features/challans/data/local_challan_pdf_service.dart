@@ -83,8 +83,8 @@ class LocalChallanPdfService implements ChallanPdfService {
       bytes: bytes,
     );
     return GeneratedChallanPdf(
-      filePath: files.revisionFilePath,
-      latestFilePath: files.latestFilePath,
+      filePath: files.currentFilePath,
+      latestFilePath: files.currentFilePath,
       contentSha256: sha256.convert(bytes).toString(),
       bytes: bytes,
     );
@@ -215,8 +215,8 @@ class LocalChallanPdfService implements ChallanPdfService {
                         alignment: pw.Alignment.centerRight,
                       ),
                       _fitText(
-                        'Challan No: ${challan.documentNumber}',
-                        fontSize: 9.5,
+                        'CHALLAN NO. ${challan.documentNumber}',
+                        fontSize: 11.5,
                         bold: true,
                         alignment: pw.Alignment.centerRight,
                       ),
@@ -296,7 +296,7 @@ class LocalChallanPdfService implements ChallanPdfService {
           pw.Container(height: 0.5, color: PdfColors.grey700),
           pw.SizedBox(height: 1.5),
           pw.SizedBox(
-            height: 144,
+            height: 156,
             child: _buildTakaGrid(copy, takaBodyFontSize),
           ),
           pw.SizedBox(height: 1.5),
@@ -319,7 +319,7 @@ class LocalChallanPdfService implements ChallanPdfService {
                 ),
                 pw.Expanded(
                   child: pw.Text(
-                    'Total Metres: ${challan.totalMetresFormatted}',
+                    'Total Metres: ${_formatHundredths(challan.totalMetresHundredths)}',
                     textAlign: pw.TextAlign.right,
                     style: pw.TextStyle(
                       fontSize: 9.5,
@@ -411,13 +411,13 @@ class LocalChallanPdfService implements ChallanPdfService {
           pw.Row(
             crossAxisAlignment: pw.CrossAxisAlignment.end,
             children: [
-              pw.Expanded(child: _signature('Dispatch By')),
+              pw.Expanded(child: _signature('Buyer\'s Sign')),
               pw.SizedBox(width: 16),
-              pw.Expanded(child: _signature('Receiver\'s Signature')),
+              pw.Expanded(child: _signature('Checked By')),
               pw.SizedBox(width: 16),
               pw.Expanded(
                 child: _signature(
-                  'Authorised Signatory\n${company.authorisedSignatoryName}',
+                  'Authorise Signatory\n${company.authorisedSignatoryName}',
                 ),
               ),
             ],
@@ -432,7 +432,7 @@ class LocalChallanPdfService implements ChallanPdfService {
     return pw.LayoutBuilder(
       builder: (context, constraints) {
         final availableWidth = constraints!.maxWidth;
-        final gap = copy.takaGrid.blockGapPoints.clamp(0, 2).toDouble();
+        final gap = copy.takaGrid.blockGapPoints.clamp(0, 4).toDouble();
         final approvedFourBlockGaps =
             gap * (ChallanTakaPdfLayoutPolicy.maximumBlocks - 1);
         final policyBlockWidth =
@@ -511,6 +511,30 @@ class LocalChallanPdfService implements ChallanPdfService {
         ),
         for (var offset = 0; offset < 12; offset++)
           _takaRow(entries, range.startIndex, offset, bodyFontSize),
+        pw.TableRow(
+          decoration: const pw.BoxDecoration(color: PdfColors.grey100),
+          children: [
+            _cell('Subtotal', bold: true, fontSize: 7.5, height: 11.3),
+            _cell(
+              '${entries.length} taka',
+              bold: true,
+              fontSize: 7.5,
+              height: 11.3,
+            ),
+            _cell(
+              _formatHundredths(
+                entries.fold(
+                  0,
+                  (total, entry) => total + entry.metres.hundredths,
+                ),
+              ),
+              bold: true,
+              alignRight: true,
+              fontSize: 7.5,
+              height: 11.3,
+            ),
+          ],
+        ),
       ],
     );
   }
@@ -616,6 +640,19 @@ class LocalChallanPdfService implements ChallanPdfService {
     final local = date.toLocal();
     return '${local.day.toString().padLeft(2, '0')}/'
         '${local.month.toString().padLeft(2, '0')}/${local.year}';
+  }
+
+  String _formatHundredths(int hundredths) {
+    final negative = hundredths < 0;
+    final absolute = hundredths.abs();
+    final whole = absolute ~/ 100;
+    final fraction = absolute % 100;
+    final digits = whole.toString();
+    final grouped = digits.length <= 3
+        ? digits
+        : '${digits.substring(0, digits.length - 3).replaceAllMapped(RegExp(r'(\d)(?=(\d{2})+(?!\d))'), (match) => '${match[1]},')},${digits.substring(digits.length - 3)}';
+    final suffix = '.${fraction.toString().padLeft(2, '0')}';
+    return '${negative ? '-' : ''}$grouped$suffix';
   }
 
   String _gst(int basisPoints) {
