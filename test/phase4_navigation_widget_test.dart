@@ -1,6 +1,7 @@
 import 'package:dreamt_billing/app/providers.dart';
 import 'package:dreamt_billing/app/router.dart';
 import 'package:dreamt_billing/core/database/app_database.dart';
+import 'package:dreamt_billing/core/services/document_pdf_storage_service.dart';
 import 'package:dreamt_billing/features/bills/data/drift_bill_repository.dart';
 import 'package:dreamt_billing/features/bills/domain/bill.dart';
 import 'package:dreamt_billing/features/bills/domain/bill_calculator.dart';
@@ -60,6 +61,9 @@ void main() {
       overrides: [
         databaseProvider.overrideWithValue(database),
         appCoordinatorProvider.overrideWith((ref) => testCoordinator()),
+        pdfFolderRepositoryProvider.overrideWithValue(
+          FixedPdfFolderRepository(r'C:\SpeedyBillTestPdfs'),
+        ),
       ],
     );
     addTearDown(container.dispose);
@@ -73,7 +77,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Bill Draft'), findsWidgets);
+    expect(find.text('Bill inputs'), findsOneWidget);
     expect(find.text('Bill No.'), findsOneWidget);
     expect(find.text('Challan No.'), findsOneWidget);
     expect(find.text('Rate per metre'), findsOneWidget);
@@ -114,6 +118,9 @@ void main() {
       overrides: [
         databaseProvider.overrideWithValue(database),
         appCoordinatorProvider.overrideWith((ref) => testCoordinator()),
+        pdfFolderRepositoryProvider.overrideWithValue(
+          FixedPdfFolderRepository(r'C:\SpeedyBillTestPdfs'),
+        ),
       ],
     );
     addTearDown(container.dispose);
@@ -124,11 +131,15 @@ void main() {
         child: MaterialApp.router(routerConfig: router),
       ),
     );
-    await tester.pumpAndSettle();
+    for (var attempt = 0; attempt < 30; attempt++) {
+      await tester.pump(const Duration(milliseconds: 100));
+      if (find.text('View Challan').evaluate().isNotEmpty) break;
+    }
 
     expect(find.text('View Challan'), findsOneWidget);
     expect(find.text('Edit Bill'), findsOneWidget);
-    expect(find.text('Retry PDF'), findsOneWidget);
+    expect(find.text('Regenerate'), findsOneWidget);
+    expect(find.byKey(const Key('bill-pdf-unavailable')), findsOneWidget);
     expect(find.text('Bill revision timeline'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -160,7 +171,7 @@ void main() {
     expect(find.text('CH 42'), findsOneWidget);
     expect(find.text('BILL 42'), findsOneWidget);
     expect(find.text('Rate ₹26.50'), findsOneWidget);
-    expect(find.text('₹82654.00'), findsOneWidget);
+    expect(find.text('₹82,654.00'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

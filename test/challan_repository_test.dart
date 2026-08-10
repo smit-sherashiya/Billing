@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:dreamt_billing/core/database/app_database.dart';
 import 'package:dreamt_billing/features/bills/data/drift_bill_repository.dart';
+import 'package:dreamt_billing/features/business_profile/data/drift_business_profile_repository.dart';
 import 'package:dreamt_billing/features/challans/application/challan_application_service.dart';
 import 'package:dreamt_billing/features/challans/data/drift_challan_repository.dart';
 import 'package:dreamt_billing/features/challans/domain/challan.dart';
@@ -16,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers/challan_test_data.dart';
 import 'helpers/master_test_data.dart';
+import 'helpers/test_data.dart';
 
 void main() {
   late AppDatabase database;
@@ -42,6 +44,7 @@ void main() {
     String qualityName = 'MOSS MELO JEQARD BORDAR',
     String? declaration,
     String? remarks = 'Handle with care',
+    CompanySnapshot? company,
   }) {
     return testChallanDraft(
       partyId: partyId,
@@ -52,6 +55,7 @@ void main() {
       qualityName: qualityName,
       declaration: declaration,
       remarks: remarks,
+      company: company,
     );
   }
 
@@ -308,6 +312,66 @@ void main() {
     },
   );
 
+  test(
+    'current Challan regeneration reloads revision 2 and preserves its original company snapshot',
+    () async {
+      final profiles = DriftBusinessProfileRepository(database);
+      final originalProfile = await profiles.completeInitialSetup(
+        validBusinessProfile(
+          legalBusinessName: 'Demo Textile Traders',
+          displayName: 'Demo Textile Traders',
+        ),
+      );
+      final originalCompany = CompanySnapshot.fromProfile(originalProfile);
+      final pdf = _RecordingPdfService();
+      final service = ChallanApplicationService(
+        repository: repository,
+        pdfService: pdf,
+      );
+      final created = await service.saveNew(
+        draft(takaCount: 1, company: originalCompany),
+        saveToken: 'current-challan-regeneration',
+      );
+      final edited = await service.saveEdit(
+        created.challan.id,
+        draft(
+          takaCount: 3,
+          remarks: 'Current revision',
+          company: originalCompany,
+        ),
+      );
+      await profiles.createNewVersion(
+        validBusinessProfile(
+          legalBusinessName: 'Demo Tex',
+          displayName: 'Demo Tex',
+        ),
+      );
+      final revisionSnapshotsBefore = (await repository.listRevisions(
+        created.challan.id,
+      )).map((revision) => revision.snapshotJson).toList();
+      pdf.generatedRevisions.clear();
+      pdf.generatedChallans.clear();
+
+      final regenerated = await service.regeneratePdf(created.challan.id);
+
+      expect(regenerated.pdfGenerated, isTrue);
+      expect(pdf.generatedRevisions, [edited.challan.currentRevision]);
+      expect(pdf.generatedChallans.single.totalTaka, 3);
+      expect(pdf.generatedChallans.single.remarks, 'Current revision');
+      expect(
+        pdf.generatedChallans.single.company.legalBusinessName,
+        'Demo Textile Traders',
+      );
+      expect((await profiles.getActive())!.data.displayName, 'Demo Tex');
+      expect(
+        (await repository.listRevisions(
+          created.challan.id,
+        )).map((revision) => revision.snapshotJson),
+        revisionSnapshotsBefore,
+      );
+    },
+  );
+
   test('records survive database restart', () async {
     final temporary = await Directory.systemTemp.createTemp(
       'dreamt_billing_challan_restart_',
@@ -352,6 +416,7 @@ class _FailingPdfService implements ChallanPdfService {
 
 class _RecordingPdfService implements ChallanPdfService {
   final generatedRevisions = <int>[];
+  final generatedChallans = <Challan>[];
 
   @override
   Future<Uint8List> buildPdf(Challan challan) async =>
@@ -360,6 +425,7 @@ class _RecordingPdfService implements ChallanPdfService {
   @override
   Future<GeneratedChallanPdf> generateAndSave(Challan challan) async {
     generatedRevisions.add(challan.currentRevision);
+    generatedChallans.add(challan);
     return GeneratedChallanPdf(
       filePath: 'test-r${challan.currentRevision}.pdf',
       contentSha256: challan.currentRevision.toString().padLeft(64, '0'),

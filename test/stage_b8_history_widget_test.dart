@@ -17,6 +17,9 @@ void main() {
       for (var id = 1; id <= 5; id++) {
         expect(find.byKey(Key('history-row-$id')), findsOneWidget);
       }
+      for (final label in ['DOCUMENT', 'PARTY', 'FY', 'DATE', 'DOCUMENTS']) {
+        expect(find.text(label), findsOneWidget);
+      }
 
       final searchField = find.descendant(
         of: find.byKey(const Key('history-search-field')),

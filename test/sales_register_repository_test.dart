@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:archive/archive.dart';
 import 'package:dreamt_billing/core/database/app_database.dart';
 import 'package:dreamt_billing/features/bills/data/drift_bill_repository.dart';
 import 'package:dreamt_billing/features/bills/domain/bill.dart';
@@ -9,7 +12,9 @@ import 'package:dreamt_billing/features/sales_register/data/drift_sales_register
 import 'package:dreamt_billing/features/sales_register/data/xlsx_sales_register_workbook_service.dart';
 import 'package:dreamt_billing/features/sales_register/domain/sales_register_row.dart';
 import 'package:drift/native.dart';
+import 'package:excel_community/excel_community.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:xml/xml.dart';
 
 import 'helpers/challan_test_data.dart';
 import 'helpers/master_test_data.dart';
@@ -167,9 +172,9 @@ void main() {
   });
 
   test(
-    'querying and generating a workbook never modifies business data',
+    'real Finalised Bill generates a parseable workbook without data mutation',
     () async {
-      await createBill(token: 'read-only-export');
+      final bill = await createBill(token: 'read-only-export');
       final billCountBefore = await database.select(database.bills).get();
       final revisionsBefore = await database
           .select(database.billRevisions)
@@ -177,7 +182,31 @@ void main() {
       final auditBefore = await database.select(database.auditEvents).get();
 
       final rows = await register.listEligibleBills('2026-27');
-      const XlsxSalesRegisterWorkbookService().generate(rows);
+      final bytes = const XlsxSalesRegisterWorkbookService().generate(rows);
+      final archive = ZipDecoder().decodeBytes(bytes);
+      final worksheet = archive.findFile('xl/worksheets/sheet1.xml');
+      expect(worksheet, isNotNull);
+      expect(
+        () => XmlDocument.parse(utf8.decode(worksheet!.content)),
+        returnsNormally,
+      );
+      final sheet = Excel.decodeBytes(bytes)['Sales Register'];
+      expect(sheet.maxColumns, 14);
+      expect(
+        sheet.cell(CellIndex.indexByString('B3')).value,
+        IntCellValue(bill.documentNumber),
+      );
+      expect(
+        sheet.cell(CellIndex.indexByString('F3')).value,
+        IntCellValue(rows.single.totalTaka),
+      );
+      final amount = sheet.cell(CellIndex.indexByString('M3')).value!;
+      final amountValue = switch (amount) {
+        IntCellValue(:final value) => value,
+        DoubleCellValue(:final value) => value,
+        _ => throw StateError('Expected numeric Bill Amount, got $amount.'),
+      };
+      expect(amountValue, bill.calculation!.finalAmountPaise / 100);
 
       expect(
         await database.select(database.bills).get(),

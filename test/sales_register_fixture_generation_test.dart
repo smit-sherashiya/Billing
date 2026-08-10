@@ -36,12 +36,14 @@ void main() {
     final bytes = const XlsxSalesRegisterWorkbookService().generate(rows);
     final output = Directory('output/excel');
     await output.create(recursive: true);
-    final file = File('${output.path}/SpeedyBill_Sales_Register_2026-27.xlsx');
+    final file = File(
+      '${output.path}/SpeedyBill_Sales_Register_2026-27_2026-08-09.xlsx',
+    );
     await file.writeAsBytes(bytes, flush: true);
 
     final reopened = Excel.decodeBytes(await file.readAsBytes());
     expect(reopened.tables.keys, ['Sales Register']);
     expect(reopened['Sales Register'].maxColumns, 14);
-    expect(reopened['Sales Register'].maxRows, 3);
+    expect(reopened['Sales Register'].maxRows, 4);
   });
 }

@@ -51,13 +51,9 @@ void main() {
       find.text('PDF unavailable for the current revision.'),
       findsOneWidget,
     );
-    expect(find.text('Retry PDF'), findsOneWidget);
-    expect(
-      tester
-          .widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Print'))
-          .onPressed,
-      isNull,
-    );
+    expect(find.text('Regenerate'), findsOneWidget);
+    expect(find.byKey(const Key('bill-pdf-unavailable')), findsOneWidget);
+    expect(find.text('Print'), findsNothing);
   });
 
   testWidgets('cancelled Bill and narrow editor render without overflow', (

@@ -28,6 +28,15 @@ void main() {
     );
   });
 
+  test(
+    'monetary display uses Indian digit grouping without precision loss',
+    () {
+      expect(formatIndianPaise(2970000), '29,700.00');
+      expect(formatIndianPaise(12545000), '1,25,450.00');
+      expect(formatIndianPaise(-12545000), '-1,25,450.00');
+    },
+  );
+
   test('interstate calculation uses only configurable IGST', () {
     final result = calculator.calculate(
       totalMetresHundredths: 297050,

@@ -9,6 +9,7 @@ import 'package:dreamt_billing/features/bills/domain/bill.dart';
 import 'package:dreamt_billing/features/bills/domain/bill_calculator.dart';
 import 'package:dreamt_billing/features/bills/domain/bill_pdf_service.dart';
 import 'package:dreamt_billing/features/bills/domain/bill_validation_service.dart';
+import 'package:dreamt_billing/features/business_profile/data/drift_business_profile_repository.dart';
 import 'package:dreamt_billing/features/challans/data/drift_challan_repository.dart';
 import 'package:dreamt_billing/features/challans/application/challan_application_service.dart';
 import 'package:dreamt_billing/features/challans/domain/challan.dart';
@@ -22,6 +23,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers/challan_test_data.dart';
 import 'helpers/master_test_data.dart';
+import 'helpers/test_data.dart';
 
 void main() {
   late AppDatabase database;
@@ -53,6 +55,7 @@ void main() {
     String partyState = 'Gujarat',
     String partyStateCode = '24',
     int gstRateBasisPoints = 500,
+    CompanySnapshot? company,
   }) {
     return challans.create(
       testChallanDraft(
@@ -63,6 +66,7 @@ void main() {
         partyState: partyState,
         partyStateCode: partyStateCode,
         gstRateBasisPoints: gstRateBasisPoints,
+        company: company,
       ),
       saveToken: token,
     );
@@ -502,6 +506,67 @@ void main() {
   });
 
   test(
+    'current regeneration reloads rate 65 and preserves the original company snapshot',
+    () async {
+      final profiles = DriftBusinessProfileRepository(database);
+      final originalProfile = await profiles.completeInitialSetup(
+        validBusinessProfile(
+          legalBusinessName: 'Demo Textile Traders',
+          displayName: 'Demo Textile Traders',
+        ),
+      );
+      final challan = await savedChallan(
+        company: CompanySnapshot.fromProfile(originalProfile),
+      );
+      final draft = await bills.getOrCreateDraft(challan);
+      final pdf = _RecordingBillPdfService();
+      final service = BillApplicationService(
+        repository: bills,
+        pdfService: pdf,
+      );
+      await service.finalise(draft.id, billDraft(rate: '55.00'));
+      final edited = await service.saveEdit(draft.id, billDraft(rate: '65.00'));
+      await profiles.createNewVersion(
+        validBusinessProfile(
+          legalBusinessName: 'Demo Tex',
+          displayName: 'Demo Tex',
+        ),
+      );
+      final revisionSnapshotsBefore = (await bills.listRevisions(
+        draft.id,
+      )).map((revision) => revision.snapshotJson).toList();
+      pdf.revisions.clear();
+      pdf.generatedBills.clear();
+
+      final regenerated = await service.regeneratePdf(draft.id);
+
+      expect(regenerated.pdfGenerated, isTrue);
+      expect(pdf.revisions, [edited.bill.currentRevision]);
+      expect(pdf.generatedBills.single.rate!.formatted, '65.00');
+      expect(
+        pdf.generatedBills.single.calculation!.finalAmountPaise,
+        edited.bill.calculation!.finalAmountPaise,
+      );
+      expect(
+        pdf.generatedBills.single.company.legalBusinessName,
+        'Demo Textile Traders',
+      );
+      expect(
+        pdf.generatedBills.single.company.displayName,
+        'Demo Textile Traders',
+      );
+      expect((await profiles.getActive())!.data.displayName, 'Demo Tex');
+      expect(regenerated.bill.documentNumber, edited.bill.documentNumber);
+      expect(
+        (await bills.listRevisions(
+          draft.id,
+        )).map((revision) => revision.snapshotJson),
+        revisionSnapshotsBefore,
+      );
+    },
+  );
+
+  test(
     'linked finalised Bill and Challan PDFs both regenerate after edit',
     () async {
       final challan = await savedChallan();
@@ -546,6 +611,7 @@ class _FailingBillPdfService implements BillPdfService {
 
 class _RecordingBillPdfService implements BillPdfService {
   final revisions = <int>[];
+  final generatedBills = <Bill>[];
 
   @override
   Future<Uint8List> buildPdf(Bill bill) async =>
@@ -554,6 +620,7 @@ class _RecordingBillPdfService implements BillPdfService {
   @override
   Future<GeneratedBillPdf> generateAndSave(Bill bill) async {
     revisions.add(bill.currentRevision);
+    generatedBills.add(bill);
     return GeneratedBillPdf(
       filePath: 'bill-r${bill.currentRevision}.pdf',
       contentSha256: '${bill.currentRevision}'.padLeft(64, '0'),

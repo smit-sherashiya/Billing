@@ -60,47 +60,136 @@ void main() {
     expect(await repository.getDefaultRootFolder(), legacy.path);
   });
 
-  test(
-    'correct paths are sanitized and latest files update atomically',
-    () async {
-      final root = '${temporary.path}${Platform.pathSeparator}PDF Root';
-      await repository.setRootFolder(root);
-      final service = DocumentPdfStorageService(repository);
+  test('current saves replace only the canonical file atomically', () async {
+    final root = '${temporary.path}${Platform.pathSeparator}PDF Root';
+    await repository.setRootFolder(root);
+    final service = DocumentPdfStorageService(repository);
 
-      final first = await service.save(
-        kind: PdfDocumentKind.challan,
-        financialYear: '2026/27',
-        documentNumber: 42,
-        revisionNumber: 1,
-        bytes: Uint8List.fromList([1, 2, 3]),
-      );
-      expect(
-        first.latestFilePath,
-        '$root${Platform.pathSeparator}2026_27'
-        '${Platform.pathSeparator}Challans'
-        '${Platform.pathSeparator}Challan_42.pdf',
-      );
-      expect(await File(first.latestFilePath).readAsBytes(), [1, 2, 3]);
-      expect(await File(first.revisionFilePath).readAsBytes(), [1, 2, 3]);
+    final first = await service.save(
+      kind: PdfDocumentKind.challan,
+      financialYear: '2026/27',
+      documentNumber: 42,
+      revisionNumber: 1,
+      bytes: Uint8List.fromList([1, 2, 3]),
+    );
+    expect(
+      first.currentFilePath,
+      '$root${Platform.pathSeparator}2026_27'
+      '${Platform.pathSeparator}Challans'
+      '${Platform.pathSeparator}Challan_42.pdf',
+    );
+    expect(await File(first.currentFilePath).readAsBytes(), [1, 2, 3]);
 
-      final second = await service.save(
-        kind: PdfDocumentKind.challan,
-        financialYear: '2026/27',
-        documentNumber: 42,
+    final second = await service.save(
+      kind: PdfDocumentKind.challan,
+      financialYear: '2026/27',
+      documentNumber: 42,
+      revisionNumber: 2,
+      bytes: Uint8List.fromList([4, 5, 6]),
+    );
+    expect(second.currentFilePath, first.currentFilePath);
+    expect(await File(second.currentFilePath).readAsBytes(), [4, 5, 6]);
+
+    final visibleFiles = await Directory(
+      File(second.currentFilePath).parent.path,
+    ).list().where((entry) => entry is File).cast<File>().toList();
+    expect(visibleFiles.map((file) => file.path), [second.currentFilePath]);
+    expect(
+      visibleFiles.where(
+        (file) =>
+            file.path.contains(RegExp(r'_r\d{3}|\.tmp|speedybill-backup')),
+      ),
+      isEmpty,
+    );
+  });
+
+  test('failed replacement leaves the previous canonical PDF intact', () async {
+    final root = '${temporary.path}${Platform.pathSeparator}PDF Root';
+    await repository.setRootFolder(root);
+    final service = DocumentPdfStorageService(repository);
+    final saved = await service.save(
+      kind: PdfDocumentKind.bill,
+      financialYear: '2026-27',
+      documentNumber: 1,
+      revisionNumber: 1,
+      bytes: Uint8List.fromList([1, 2, 3]),
+    );
+
+    await expectLater(
+      service.save(
+        kind: PdfDocumentKind.bill,
+        financialYear: '2026-27',
+        documentNumber: 1,
         revisionNumber: 2,
-        bytes: Uint8List.fromList([4, 5, 6]),
-      );
-      expect(second.latestFilePath, first.latestFilePath);
-      expect(await File(second.latestFilePath).readAsBytes(), [4, 5, 6]);
-      expect(await File(first.revisionFilePath).readAsBytes(), [1, 2, 3]);
-      expect(await File(second.revisionFilePath).readAsBytes(), [4, 5, 6]);
+        bytes: Uint8List(0),
+      ),
+      throwsA(isA<FileSystemException>()),
+    );
 
-      final temporaryFiles = await Directory(
-        File(second.latestFilePath).parent.path,
-      ).list().where((entry) => entry.path.endsWith('.tmp')).toList();
-      expect(temporaryFiles, isEmpty);
-    },
-  );
+    expect(await File(saved.currentFilePath).readAsBytes(), [1, 2, 3]);
+    final files = await File(saved.currentFilePath).parent.list().toList();
+    expect(files.where((file) => file.path.endsWith('.tmp')), isEmpty);
+    expect(files.where((file) => file.path.contains('_r002')), isEmpty);
+  });
+
+  test('Open PDF launches only an existing canonical file', () async {
+    final root = '${temporary.path}${Platform.pathSeparator}PDF Root';
+    await repository.setRootFolder(root);
+    final launches = <(String, List<String>)>[];
+    final service = DocumentPdfStorageService(
+      repository,
+      processLauncher: (executable, arguments) async {
+        launches.add((executable, arguments));
+      },
+    );
+    final canonical = await service.latestFilePath(
+      kind: PdfDocumentKind.bill,
+      financialYear: '2026-27',
+      documentNumber: 1,
+    );
+    await File(canonical).parent.create(recursive: true);
+    await File(canonical).writeAsBytes([1]);
+
+    await service.openPdf(canonical);
+
+    expect(launches, hasLength(1));
+    expect(launches.single.$2.last, canonical);
+    await File(canonical).delete();
+    await expectLater(
+      service.openPdf(canonical),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(launches, hasLength(1));
+  });
+
+  test('Open Folder recreates a deleted FY/type directory', () async {
+    final root = '${temporary.path}${Platform.pathSeparator}PDF Root';
+    await repository.setRootFolder(root);
+    final launches = <(String, List<String>)>[];
+    final service = DocumentPdfStorageService(
+      repository,
+      processLauncher: (executable, arguments) async {
+        launches.add((executable, arguments));
+      },
+    );
+    final canonical = await service.latestFilePath(
+      kind: PdfDocumentKind.challan,
+      financialYear: '2026-27',
+      documentNumber: 1,
+    );
+    final folder = File(canonical).parent;
+    expect(await folder.exists(), isFalse);
+
+    await service.openDocumentFolder(
+      kind: PdfDocumentKind.challan,
+      financialYear: '2026-27',
+      documentNumber: 1,
+    );
+
+    expect(await folder.exists(), isTrue);
+    expect(launches, hasLength(1));
+    expect(launches.single.$2.last, folder.path);
+  });
 
   test('Bill latest path follows the approved folder structure', () async {
     final root = '${temporary.path}${Platform.pathSeparator}PDF Root';

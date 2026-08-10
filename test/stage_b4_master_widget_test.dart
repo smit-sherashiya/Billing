@@ -127,6 +127,7 @@ void main() {
     await tester.tap(find.byKey(const Key('add-broker-action')));
     await tester.pumpAndSettle();
     expect(find.text('Add Broker'), findsWidgets);
+    expect(find.text('Mobile number *'), findsOneWidget);
 
     await _pumpPreview(tester, '/brokers');
     await tester.tap(find.byKey(const ValueKey('broker-row-1')));
@@ -173,6 +174,79 @@ void main() {
     expect(tester.takeException(), isNull);
     await _pumpPreview(tester, '/brokers', setSize: false);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('wide master rows expose aligned real-field columns', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _pumpPreview(tester, '/parties', setSize: false);
+    for (final label in ['MOBILE', 'CITY', 'GSTIN']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+
+    await _pumpPreview(tester, '/brokers', setSize: false);
+    for (final label in ['CONTACT', 'MOBILE', 'CITY']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('master rows remain usable at 1024 desktop width', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1024, 720));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _pumpPreview(tester, '/parties', setSize: false);
+    expect(find.byKey(const ValueKey('party-row-1')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await _pumpPreview(tester, '/brokers', setSize: false);
+    expect(find.byKey(const ValueKey('broker-row-1')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Party and Broker searches survive primary navigation', (
+    tester,
+  ) async {
+    await _pumpPreview(tester, '/parties');
+    await tester.enterText(find.bySemanticsLabel('Search parties'), 'Mehta');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const Key('sidebar-broker-master')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.bySemanticsLabel('Search brokers'), 'Shah');
+    await tester.pump(const Duration(milliseconds: 300));
+
+    await tester.tap(find.byKey(const Key('sidebar-party-master')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(
+            find.descendant(
+              of: find.bySemanticsLabel('Search parties'),
+              matching: find.byType(TextField),
+            ),
+          )
+          .controller
+          ?.text,
+      'Mehta',
+    );
+
+    await tester.tap(find.byKey(const Key('sidebar-broker-master')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(
+            find.descendant(
+              of: find.bySemanticsLabel('Search brokers'),
+              matching: find.byType(TextField),
+            ),
+          )
+          .controller
+          ?.text,
+      'Shah',
+    );
   });
 }
 

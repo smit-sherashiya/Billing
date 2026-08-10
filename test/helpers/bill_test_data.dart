@@ -17,12 +17,12 @@ Bill testBill({
   String? logoAssetId,
   String? signaturePath,
   String? remark = 'Handle with care',
+  CompanySnapshot? companySnapshot,
 }) {
   const calculator = BillCalculator();
-  final company = testCompanySnapshot(
-    logoPath: logoPath,
-    logoAssetId: logoAssetId,
-  );
+  final company =
+      companySnapshot ??
+      testCompanySnapshot(logoPath: logoPath, logoAssetId: logoAssetId);
   final enrichedCompany = CompanySnapshot(
     profileVersionId: company.profileVersionId,
     profileVersionNumber: company.profileVersionNumber,

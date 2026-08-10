@@ -6,6 +6,7 @@ import 'package:dreamt_billing/features/bills/domain/bill_validation_service.dar
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers/bill_test_data.dart';
+import 'helpers/challan_test_data.dart';
 import 'helpers/image_test_data.dart';
 
 void main() {
@@ -23,6 +24,60 @@ void main() {
     expect(source, isNot(contains('SpeedyBill')));
     expect(source, isNot(contains('IGST')));
   });
+
+  test(
+    'Bill keeps substantial reserved table space and exactly one Total row',
+    () async {
+      final source = latin1.decode(
+        await LocalBillPdfService().buildPdf(testBill()),
+        allowInvalid: true,
+      );
+
+      expect(
+        LocalBillPdfService.reservedGoodsTableHeight,
+        greaterThanOrEqualTo(90),
+      );
+      expect('[(TOTAL)]'.allMatches(source), hasLength(1));
+      expect(source, isNot(contains('[(Subtotal)]')));
+    },
+  );
+
+  test('Bill copy labels default on and can be disabled', () async {
+    final enabled = latin1.decode(
+      await LocalBillPdfService().buildPdf(testBill()),
+      allowInvalid: true,
+    );
+    final disabled = latin1.decode(
+      await LocalBillPdfService(
+        copyLabelsEnabledLoader: () async => false,
+      ).buildPdf(testBill()),
+      allowInvalid: true,
+    );
+
+    for (final token in ['Original', 'Duplicate', 'Triplicate']) {
+      expect(enabled, contains('[($token)]'));
+      expect(disabled, isNot(contains('[($token)]')));
+    }
+  });
+
+  test(
+    'Bill header uses business snapshot email and keeps profile content',
+    () async {
+      final source = latin1.decode(
+        await LocalBillPdfService().buildPdf(testBill()),
+        allowInvalid: true,
+      );
+
+      expect(source, contains('[(accounts@jaytex.example)]'));
+      expect(source, contains('[(Bank)]'));
+      expect(source, contains('[(Terms)]'));
+      expect(source, contains('[(Conditions)]'));
+      expect(source, contains('[(BILL)]'));
+      expect(source, contains('[(NO.)]'));
+      expect(source, isNot(contains('[(Pre-Round)]')));
+      expect(source, isNot(contains('[(Round-Off)]')));
+    },
+  );
 
   test(
     'empty Bill Remark keeps writing space without printing a dash',
@@ -105,13 +160,15 @@ void main() {
       expect(source, contains('[(SGST)]'));
       expect(source, contains('[(FINAL)]'));
       expect(source, contains('[(Sale)]'));
+      expect(source, contains('[(78,718.25)]'));
+      expect(source, contains('[(82,654.00)]'));
       expect(source, isNot(contains('[(Pre-Round)]')));
       expect(source, isNot(contains('[(Round-Off)]')));
     },
   );
 
   test(
-    'generated filename is stable and preserves revision metadata',
+    'generated current filename is canonical without revision clutter',
     () async {
       final directory = await Directory.systemTemp.createTemp(
         'dreamt_billing_bill_pdf_',
@@ -128,7 +185,7 @@ void main() {
         generated.filePath,
         endsWith(
           '2026-27${Platform.pathSeparator}Bills'
-          '${Platform.pathSeparator}Bill_42_r003.pdf',
+          '${Platform.pathSeparator}Bill_42.pdf',
         ),
       );
       expect(await File(generated.filePath).exists(), isTrue);
@@ -140,7 +197,93 @@ void main() {
         ),
       );
       expect(await File(generated.latestFilePath!).exists(), isTrue);
+      expect(generated.filePath, generated.latestFilePath);
+      expect(
+        await File(
+          generated.filePath,
+        ).parent.list().where((entry) => entry is File).length,
+        1,
+      );
       expect(generated.contentSha256, hasLength(64));
+    },
+  );
+
+  test(
+    'current Bill uses rate 65 while historical rendering keeps rate 55 and the original snapshot',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'speedybill_current_bill_pdf_',
+      );
+      addTearDown(() async {
+        if (await directory.exists()) await directory.delete(recursive: true);
+      });
+      final originalCompany = testCompanySnapshot(
+        legalBusinessName: 'Demo Textile Traders',
+        displayName: 'Demo Textile Traders',
+        logoAssetId: 'original-logo',
+      );
+      final service = LocalBillPdfService(
+        supportDirectory: () async => directory,
+        assetLoader: (_) async => null,
+      );
+      final historical = testBill(
+        revision: 1,
+        rate: '55.00',
+        companySnapshot: originalCompany,
+      );
+      final current = testBill(
+        revision: 2,
+        rate: '65.00',
+        companySnapshot: originalCompany,
+      );
+
+      final historicalSource = latin1.decode(
+        await service.buildPdf(historical),
+        allowInvalid: true,
+      );
+      final generated = await service.generateAndSave(current);
+      final currentSource = latin1.decode(
+        await File(generated.filePath).readAsBytes(),
+        allowInvalid: true,
+      );
+
+      expect(historicalSource, contains('[(55.00)]'));
+      expect(currentSource, contains('[(65.00)]'));
+      expect(currentSource, isNot(contains('[(55.00)]')));
+      expect(currentSource, contains('[(Demo)]'));
+      expect(currentSource, contains('[(Textile)]'));
+      expect(currentSource, contains('[(Traders)]'));
+      expect(currentSource, isNot(contains('[(Tex)]')));
+      expect(generated.filePath, endsWith('Bill_42.pdf'));
+    },
+  );
+
+  test(
+    'deleted Bill PDF and Bills directory are recreated on demand',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'speedybill_missing_bill_pdf_',
+      );
+      addTearDown(() async {
+        if (await directory.exists()) await directory.delete(recursive: true);
+      });
+      final service = LocalBillPdfService(
+        supportDirectory: () async => directory,
+      );
+      final bill = testBill(revision: 2, rate: '65.00');
+      final first = await service.generateAndSave(bill);
+      final billsFolder = File(first.filePath).parent;
+      await billsFolder.delete(recursive: true);
+
+      final recovered = await service.generateAndSave(bill);
+
+      expect(recovered.filePath, first.filePath);
+      expect(await File(recovered.filePath).exists(), isTrue);
+      final source = latin1.decode(
+        await File(recovered.filePath).readAsBytes(),
+        allowInvalid: true,
+      );
+      expect(source, contains('[(65.00)]'));
     },
   );
 }

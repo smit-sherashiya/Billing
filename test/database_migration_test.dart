@@ -11,6 +11,7 @@ import 'package:dreamt_billing/features/challans/data/drift_challan_repository.d
 import 'package:dreamt_billing/features/challans/domain/challan.dart';
 import 'package:dreamt_billing/features/party_master/data/drift_party_repository.dart';
 import 'package:dreamt_billing/features/quality_master/data/drift_quality_repository.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite;
@@ -22,7 +23,7 @@ import 'helpers/test_data.dart';
 
 void main() {
   test(
-    'schema version 7 creates every Phase 1 through Phase 7 table',
+    'schema version 8 creates all existing tables and recovery challenges',
     () async {
       final database = AppDatabase(NativeDatabase.memory());
       addTearDown(database.close);
@@ -34,7 +35,7 @@ void main() {
           .get();
       final names = rows.map((row) => row.read<String>('name')).toSet();
 
-      expect(database.schemaVersion, 7);
+      expect(database.schemaVersion, 8);
       expect(
         names,
         containsAll({
@@ -55,12 +56,13 @@ void main() {
           'bill_revisions',
           'managed_assets',
           'user_profile_revisions',
+          'password_recovery_challenges',
         }),
       );
     },
   );
 
-  test('schema version 7 creates required lookup indexes', () async {
+  test('schema version 8 creates required lookup indexes', () async {
     final database = AppDatabase(NativeDatabase.memory());
     addTearDown(database.close);
     final rows = await database
@@ -95,6 +97,67 @@ void main() {
         'user_profile_revisions_user_idx',
       }),
     );
+  });
+
+  test('version 7 to 8 adds recovery metadata without changing data', () async {
+    final temporary = await Directory.systemTemp.createTemp(
+      'speedybill_recovery_migration_',
+    );
+    addTearDown(() async {
+      if (await temporary.exists()) await temporary.delete(recursive: true);
+    });
+    final file = File('${temporary.path}${Platform.pathSeparator}v7.db');
+    final builder = AppDatabase(NativeDatabase(file));
+    final now = DateTime.utc(2026, 8, 9, 10);
+    await builder
+        .into(builder.appUsers)
+        .insert(
+          AppUsersCompanion.insert(
+            username: 'owner',
+            passwordHash: 'preserved-password-hash',
+            failedLoginAttempts: const Value(3),
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+    await builder
+        .into(builder.licenceCache)
+        .insert(
+          LicenceCacheCompanion.insert(
+            id: const Value(1),
+            licenceIdentifier: 'SPBL-PRESERVED-LICENCE',
+            status: 'active',
+            registeredDeviceIdentifier: 'a' * 64,
+            registeredMobileNumber: '',
+            tokenVersion: const Value(4),
+            updatedAt: now,
+          ),
+        );
+    await builder.close();
+
+    final raw = sqlite.sqlite3.open(file.path);
+    raw.execute('DROP TABLE password_recovery_challenges');
+    raw.execute('PRAGMA user_version = 7');
+    raw.close();
+
+    final migrated = AppDatabase(NativeDatabase(file));
+    addTearDown(migrated.close);
+    final user = await migrated.select(migrated.appUsers).getSingle();
+    final licence = await migrated.select(migrated.licenceCache).getSingle();
+    expect(user.passwordHash, 'preserved-password-hash');
+    expect(user.failedLoginAttempts, 3);
+    expect(licence.licenceIdentifier, 'SPBL-PRESERVED-LICENCE');
+    expect(licence.tokenVersion, 4);
+    final recoveryCount = await migrated
+        .customSelect(
+          'SELECT COUNT(*) AS count FROM password_recovery_challenges',
+        )
+        .getSingle();
+    expect(recoveryCount.read<int>('count'), 0);
+    final version = await migrated
+        .customSelect('PRAGMA user_version')
+        .getSingle();
+    expect(version.read<int>('user_version'), 8);
   });
 
   test(
@@ -258,7 +321,7 @@ void main() {
       final version = await migrated
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 7);
+      expect(version.read<int>('user_version'), 8);
       expect(
         (await migrated.select(migrated.userProfileRevisions).getSingle())
             .displayName,
@@ -357,7 +420,7 @@ void main() {
       final version = await migrated
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 7);
+      expect(version.read<int>('user_version'), 8);
     },
   );
 
@@ -492,7 +555,7 @@ void main() {
       final version = await migrated
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 7);
+      expect(version.read<int>('user_version'), 8);
     },
   );
 
@@ -567,7 +630,7 @@ void main() {
         (await migrated.select(migrated.qualities).get()).length,
         qualityCountBefore,
       );
-      expect(migrated.schemaVersion, 7);
+      expect(migrated.schemaVersion, 8);
     },
   );
 
@@ -623,7 +686,7 @@ void main() {
       final revisions = await migrated.select(migrated.challanRevisions).get();
       final revisionSnapshot = jsonDecode(revisions.single.snapshotJson);
 
-      expect(migrated.schemaVersion, 7);
+      expect(migrated.schemaVersion, 8);
       expect(row.documentNumber, saved.documentNumber);
       expect(row.remarks, 'Legacy remark stays independent');
       expect(row.declaration, defaultChallanDeclaration);

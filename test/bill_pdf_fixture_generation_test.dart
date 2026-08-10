@@ -50,6 +50,12 @@ void main() {
         '${output.path}/${entry.key}',
       ).writeAsBytes(bytes, flush: true);
     }
+    final withoutCopyLabels = await LocalBillPdfService(
+      copyLabelsEnabledLoader: () async => false,
+    ).buildPdf(testBill());
+    await File(
+      '${output.path}/bill_copy_labels_disabled.pdf',
+    ).writeAsBytes(withoutCopyLabels, flush: true);
     expect(
       output.listSync().whereType<File>().where((file) {
         return file.path.toLowerCase().endsWith('.pdf');

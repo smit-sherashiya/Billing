@@ -96,15 +96,20 @@ void main() {
       await tester.tap(find.byKey(const Key('create-challan-action')));
       await tester.pumpAndSettle();
 
-      expect(
-        router.routeInformationProvider.value.uri.path,
-        '/parties/${party.id}/challans/new',
-      );
+      expect(router.canPop(), isTrue);
       expect(find.textContaining('Number assigned on Save'), findsOneWidget);
+      expect(find.textContaining('New Challan'), findsWidgets);
       expect(find.text(party.details.partyName), findsOneWidget);
       expect(find.text('Direct / No Broker'), findsOneWidget);
       expect(find.text('MOSS MELO JEQARD BORDAR'), findsOneWidget);
       expect(find.text('Add new Quality'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('workflow-back-action')));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard Changes'), findsOneWidget);
+      await tester.tap(find.text('Discard Changes'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('create-challan-action')), findsOneWidget);
     },
   );
 

@@ -2,13 +2,14 @@ import 'package:dreamt_billing/features/business_profile/domain/business_profile
 
 BusinessProfileData validBusinessProfile({
   String legalBusinessName = 'JAY TEX',
+  String displayName = 'JAY TEX',
   String addressLine1 = '10 Textile Market',
   String? logoPath,
   String? logoAssetId,
 }) {
   return BusinessProfileData(
     legalBusinessName: legalBusinessName,
-    displayName: 'JAY TEX',
+    displayName: displayName,
     logoPath: logoPath,
     logoAssetId: logoAssetId,
     addressLine1: addressLine1,

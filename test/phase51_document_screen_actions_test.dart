@@ -25,6 +25,35 @@ import 'helpers/test_data.dart';
 
 void main() {
   testWidgets(
+    'linked Challan and Bill replace each other without a route loop',
+    (tester) async {
+      final harness = (await tester.runAsync(_Harness.create))!;
+      addTearDown(harness.dispose);
+      final challan = await harness.saveChallan();
+      final bill = await harness.saveBill(challan);
+
+      harness.router.go('/challans/${challan.id}');
+      await harness.pump(tester);
+      expect(find.text('Open Bill'), findsOneWidget);
+      expect(find.textContaining('Challan ${challan.id}'), findsWidgets);
+      await tester.tap(find.text('Open Bill'));
+      await harness.pump(tester);
+      expect(
+        harness.router.routeInformationProvider.value.uri.path,
+        '/bills/${bill.id}',
+      );
+
+      await tester.tap(find.byKey(const Key('bill-view-challan-action')));
+      await harness.pump(tester);
+      expect(
+        harness.router.routeInformationProvider.value.uri.path,
+        '/challans/${challan.id}',
+      );
+      expect(harness.router.canPop(), isFalse);
+    },
+  );
+
+  testWidgets(
     'new Challan validates Done, saves before PDF, prints and opens one Bill',
     (tester) async {
       final harness = (await tester.runAsync(_Harness.create))!;
@@ -52,6 +81,11 @@ void main() {
       final saved = (await harness.challans.listForFinancialYear(
         '2026-27',
       )).single;
+      await tester.pump();
+      expect(
+        harness.router.routeInformationProvider.value.uri.path,
+        '/challans/${saved.id}/edit',
+      );
       expect(harness.challanPdf.persistedBeforeGenerate, isTrue);
       expect(find.text('Saved'), findsWidgets);
       expect(_iconEnabled(tester), isTrue);
@@ -71,7 +105,7 @@ void main() {
       expect(harness.challanPrint.calls, 1);
 
       await tester.tap(find.text('Generate Bill'));
-      await _pumpUntil(tester, find.text('Bill Draft'));
+      await _pumpUntil(tester, find.text('Bill inputs'));
       expect(
         harness.router.routeInformationProvider.value.uri.path,
         '/challans/${saved.id}/bill',
@@ -82,7 +116,7 @@ void main() {
       await _pumpUntil(tester, find.text('Open Bill'));
       expect(find.text('Open Bill'), findsOneWidget);
       await tester.tap(find.text('Open Bill'));
-      await _pumpUntil(tester, find.text('Bill Draft'));
+      await _pumpUntil(tester, find.text('Bill inputs'));
       expect(
         (await harness.database.select(harness.database.bills).get()),
         hasLength(1),
@@ -135,7 +169,19 @@ void main() {
     expect(_iconEnabled(tester), isFalse);
     expect(_trailingEnabled(tester), isFalse);
 
-    await tester.tap(find.text('Retry PDF'));
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    final retryAction = find.descendant(
+      of: find.byKey(const Key('document-save-action')),
+      matching: find.text('Retry PDF'),
+    );
+    ScaffoldMessenger.of(
+      tester.element(find.byKey(const Key('document-save-action'))),
+    ).clearSnackBars();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(retryAction);
+    await tester.pump();
+    await tester.tap(retryAction);
     await _pumpUntil(tester, find.text('Saved'));
     final afterRetry = await harness.challans.listForFinancialYear('2026-27');
     expect(afterRetry, hasLength(1));
@@ -190,19 +236,12 @@ void main() {
         find.text('PDF unavailable for the current revision.'),
         findsOneWidget,
       );
-      expect(find.text('Retry PDF'), findsOneWidget);
+      expect(find.text('Regenerate'), findsOneWidget);
+      expect(find.text('Print'), findsNothing);
       expect(
         tester
             .widget<OutlinedButton>(
-              find.widgetWithText(OutlinedButton, 'Print'),
-            )
-            .onPressed,
-        isNull,
-      );
-      expect(
-        tester
-            .widget<OutlinedButton>(
-              find.widgetWithText(OutlinedButton, 'Create / Open Bill'),
+              find.byKey(const Key('challan-linked-bill-action')),
             )
             .onPressed,
         isNull,
@@ -308,15 +347,8 @@ void main() {
         find.text('PDF unavailable for the current revision.'),
         findsOneWidget,
       );
-      expect(find.text('Retry PDF'), findsOneWidget);
-      expect(
-        tester
-            .widget<OutlinedButton>(
-              find.widgetWithText(OutlinedButton, 'Print'),
-            )
-            .onPressed,
-        isNull,
-      );
+      expect(find.text('Regenerate'), findsOneWidget);
+      expect(find.text('Print'), findsNothing);
       expect(harness.billPrint.calls, 0);
 
       harness.router.go('/bills/${saved.id}/edit');
@@ -341,9 +373,74 @@ void main() {
     },
   );
 
+  testWidgets(
+    'missing current PDFs never fall back to legacy revision files and can recover',
+    (tester) async {
+      tester.view.physicalSize = const Size(1600, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final harness = (await tester.runAsync(_Harness.create))!;
+      addTearDown(harness.dispose);
+      final challan = await harness.saveChallan();
+      final bill = await harness.saveBill(challan);
+      final billCanonical = File(
+        '${harness.root.path}${Platform.pathSeparator}2026-27'
+        '${Platform.pathSeparator}Bills${Platform.pathSeparator}'
+        'Bill_${bill.documentNumber}.pdf',
+      );
+      final billLegacy = File(
+        '${billCanonical.parent.path}${Platform.pathSeparator}'
+        'Bill_${bill.documentNumber}_r001.pdf',
+      )..writeAsBytesSync([55], flush: true);
+      billCanonical.deleteSync();
+
+      harness.router.go('/bills/${bill.id}');
+      await harness.pump(tester);
+      expect(
+        find.text('PDF unavailable for the current revision.'),
+        findsOneWidget,
+      );
+      expect(find.text('Open PDF'), findsNothing);
+      expect(find.text('Print'), findsNothing);
+      await tester.tap(find.text('Regenerate'));
+      await _pumpUntil(tester, find.text('Regenerate PDF'));
+      expect(billCanonical.existsSync(), isTrue);
+      expect(billLegacy.readAsBytesSync(), [55]);
+
+      final challanCanonical = File(
+        '${harness.root.path}${Platform.pathSeparator}2026-27'
+        '${Platform.pathSeparator}Challans${Platform.pathSeparator}'
+        'Challan_${challan.documentNumber}.pdf',
+      );
+      final challanLegacy = File(
+        '${challanCanonical.parent.path}${Platform.pathSeparator}'
+        'Challan_${challan.documentNumber}_r001.pdf',
+      )..writeAsBytesSync([55], flush: true);
+      challanCanonical.deleteSync();
+
+      harness.router.go('/challans/${challan.id}');
+      await harness.pump(tester);
+      expect(
+        find.text('PDF unavailable for the current revision.'),
+        findsOneWidget,
+      );
+      expect(find.text('Open PDF'), findsNothing);
+      expect(find.text('Print'), findsNothing);
+      await tester.tap(find.text('Regenerate'));
+      await _pumpUntil(tester, find.text('Regenerate PDF'));
+      expect(challanCanonical.existsSync(), isTrue);
+      expect(challanLegacy.readAsBytesSync(), [55]);
+    },
+  );
+
   testWidgets('unsaved navigation offers Save, Discard and Stay choices', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final harness = (await tester.runAsync(_Harness.create))!;
     addTearDown(harness.dispose);
     await harness.openNewChallan(tester);
@@ -367,6 +464,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(harness.router.routeInformationProvider.value.uri.path, '/parties');
   });
+
+  testWidgets(
+    'Challan and Bill keep one fixed floating Edit or Done mode action',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final harness = (await tester.runAsync(_Harness.create))!;
+      addTearDown(harness.dispose);
+      final challan = await harness.saveChallan();
+      final bill = await harness.saveBill(challan);
+
+      harness.router.go('/challans/${challan.id}/edit');
+      await harness.pump(tester);
+      await _expectFixedEditDoneControl(
+        tester,
+        pageTitle: 'Challan ${challan.documentNumber}',
+      );
+
+      harness.router.go('/bills/${bill.id}/edit');
+      await harness.pump(tester);
+      await _expectFixedEditDoneControl(
+        tester,
+        pageTitle: 'Bill ${bill.documentNumber}',
+      );
+    },
+  );
 
   testWidgets('both document action bars remain visible on narrow desktops', (
     tester,
@@ -402,6 +527,36 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+}
+
+Future<void> _expectFixedEditDoneControl(
+  WidgetTester tester, {
+  required String pageTitle,
+}) async {
+  final edit = find.byKey(const Key('document-edit-action'));
+  expect(edit, findsOneWidget);
+  expect(find.byKey(const Key('document-done-action')), findsNothing);
+  final controlCenter = tester.getCenter(edit);
+  final titleTop = tester.getTopLeft(find.text(pageTitle)).dy;
+
+  await tester.drag(
+    find.byType(SingleChildScrollView).last,
+    const Offset(0, -400),
+  );
+  await tester.pumpAndSettle();
+
+  expect(tester.getTopLeft(find.text(pageTitle)).dy, lessThan(titleTop));
+  expect(tester.getCenter(edit), controlCenter);
+
+  await tester.tap(edit);
+  await tester.pump();
+  expect(find.byKey(const Key('document-edit-action')), findsNothing);
+  expect(find.byKey(const Key('document-done-action')), findsOneWidget);
+
+  await tester.tap(find.byKey(const Key('document-done-action')));
+  await tester.pump();
+  expect(find.byKey(const Key('document-edit-action')), findsOneWidget);
+  expect(find.byKey(const Key('document-done-action')), findsNothing);
 }
 
 bool _iconEnabled(WidgetTester tester) =>
@@ -655,16 +810,10 @@ class _ObservedChallanPdfService implements ChallanPdfService {
       '${directory.path}${Platform.pathSeparator}'
       'Challan_${challan.documentNumber}.pdf',
     );
-    final revision = File(
-      '${directory.path}${Platform.pathSeparator}'
-      'Challan_${challan.documentNumber}_r'
-      '${challan.currentRevision.toString().padLeft(3, '0')}.pdf',
-    );
     final bytes = await buildPdf(challan);
     latest.writeAsBytesSync(bytes, flush: true);
-    revision.writeAsBytesSync(bytes, flush: true);
     return GeneratedChallanPdf(
-      filePath: revision.path,
+      filePath: latest.path,
       latestFilePath: latest.path,
       contentSha256: '1'.padLeft(64, '0'),
       bytes: bytes,
@@ -697,15 +846,10 @@ class _ObservedBillPdfService implements BillPdfService {
     final latest = File(
       '${directory.path}${Platform.pathSeparator}Bill_${bill.documentNumber}.pdf',
     );
-    final revision = File(
-      '${directory.path}${Platform.pathSeparator}Bill_${bill.documentNumber}'
-      '_r${bill.currentRevision.toString().padLeft(3, '0')}.pdf',
-    );
     final bytes = await buildPdf(bill);
     latest.writeAsBytesSync(bytes, flush: true);
-    revision.writeAsBytesSync(bytes, flush: true);
     return GeneratedBillPdf(
-      filePath: revision.path,
+      filePath: latest.path,
       latestFilePath: latest.path,
       contentSha256: '2'.padLeft(64, '0'),
       bytes: bytes,
@@ -719,6 +863,8 @@ class _RecordingChallanPrintService implements ChallanPrintService {
   @override
   Future<void> printPdf(Challan challan, String filePath) async {
     expect(File(filePath).existsSync(), isTrue);
+    expect(filePath, isNot(contains(RegExp(r'_r\d{3}'))));
+    expect(filePath, endsWith('Challan_${challan.documentNumber}.pdf'));
     calls++;
   }
 }
@@ -729,6 +875,8 @@ class _RecordingBillPrintService implements BillPrintService {
   @override
   Future<void> printPdf(Bill bill, String filePath) async {
     expect(File(filePath).existsSync(), isTrue);
+    expect(filePath, isNot(contains(RegExp(r'_r\d{3}'))));
+    expect(filePath, endsWith('Bill_${bill.documentNumber}.pdf'));
     calls++;
   }
 }

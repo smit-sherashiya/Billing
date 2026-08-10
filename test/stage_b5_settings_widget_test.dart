@@ -36,16 +36,18 @@ void main() {
         findsOneWidget,
       );
       expect(
-        tester.widget<TextField>(find.byType(TextField).first).readOnly,
-        true,
+        find.byKey(const Key('business-profile-view-legalBusinessName')),
+        findsOneWidget,
       );
+      expect(find.byType(TextField), findsNothing);
 
       await tester.tap(find.byKey(const Key('edit-business-profile')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('business-profile-done')), findsOneWidget);
+      expect(find.byType(TextField), findsWidgets);
       expect(
-        tester.widget<TextField>(find.byType(TextField).first).readOnly,
-        false,
+        find.byKey(const Key('business-profile-view-legalBusinessName')),
+        findsNothing,
       );
       expect(tester.takeException(), isNull);
     },
@@ -73,7 +75,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Settings presents the five compact hub destinations', (
+  testWidgets('Settings presents compact destinations and Bill copy labels', (
     tester,
   ) async {
     await _pumpPreview(tester, '/settings');
@@ -82,12 +84,29 @@ void main() {
       'Business Profile',
       'Quality Master',
       'PDF Folder',
+      'Bill Copy Labels',
       'Restore Data',
       'About SpeedyBill',
     ]) {
       expect(find.text(label), findsOneWidget);
     }
     expect(find.text('Change Folder'), findsOneWidget);
+    expect(find.byKey(const Key('bill-copy-labels-toggle')), findsOneWidget);
+    expect(
+      tester
+          .widget<Switch>(find.byKey(const Key('bill-copy-labels-toggle')))
+          .value,
+      isTrue,
+    );
+    await tester.tap(find.byKey(const Key('bill-copy-labels-toggle')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<Switch>(find.byKey(const Key('bill-copy-labels-toggle')))
+          .value,
+      isFalse,
+    );
+    expect(find.text('Bill copy labels disabled.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

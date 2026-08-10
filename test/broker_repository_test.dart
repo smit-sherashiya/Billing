@@ -26,6 +26,19 @@ void main() {
     expect(viewed?.isActive, isTrue);
   });
 
+  test('repository rejects a normal broker without mobile', () async {
+    await expectLater(
+      repository.add(validBroker(mobileNumber: null)),
+      throwsA(
+        isA<BrokerValidationException>().having(
+          (error) => error.errors['mobileNumber'],
+          'mobile error',
+          'Mobile number is required.',
+        ),
+      ),
+    );
+  });
+
   test('edit broker preserves stable ID', () async {
     final added = await repository.add(validBroker());
     now = now.add(const Duration(minutes: 30));

@@ -47,6 +47,67 @@ void main() {
     }
   });
 
+  test(
+    'each adaptive taka block prints its own subtotal before the grand total',
+    () async {
+      final service = LocalChallanPdfService();
+      for (final count in [1, 12, 13, 24, 25, 36, 37, 48]) {
+        final challan = testChallan(takaCount: count);
+        final bytes = await service.buildPdf(challan);
+        final source = latin1.decode(bytes, allowInvalid: true);
+        final blocks = (count + 11) ~/ 12;
+
+        expect(
+          '[(Subtotal)]'.allMatches(source),
+          hasLength(blocks * 2),
+          reason: '$count Taka must print one subtotal per block in each copy',
+        );
+        expect(
+          source,
+          contains('[(Taka:)]'),
+          reason: '$count Taka must retain the grand taka-total label',
+        );
+        expect(
+          source,
+          contains('[(${_formatHundredths(challan.totalMetresHundredths)})]'),
+          reason: '$count Taka must retain the exact grand metres total',
+        );
+        expect(source, contains('[(0001)]'));
+
+        final layout = ChallanPdfLayout.fromChallan(challan);
+        for (final block in layout.copies.first.takaBlocks) {
+          final subtotal = block.fold<int>(
+            0,
+            (total, entry) => total + entry.metres.hundredths,
+          );
+          expect(
+            source,
+            contains('[(${_formatHundredths(subtotal)})]'),
+            reason: '$count Taka must print each exact block metres subtotal',
+          );
+        }
+      }
+    },
+  );
+
+  test(
+    'Challan uses the locked signature labels and prominent number',
+    () async {
+      final source = latin1.decode(
+        await LocalChallanPdfService().buildPdf(testChallan(takaCount: 1)),
+        allowInvalid: true,
+      );
+
+      expect(source, contains('[(CHALLAN)]'));
+      expect(source, contains('[(NO.)]'));
+      expect(source, contains("[(Buyer's)]"));
+      expect(source, contains('[(Checked)]'));
+      expect(source, contains('[(Authorise)]'));
+      expect(source, isNot(contains('[(Dispatch)]')));
+      expect(source, isNot(contains('[(Receiver)]')));
+    },
+  );
+
   test('empty Remark keeps a printable blank area without a dash', () async {
     final source = latin1.decode(
       await LocalChallanPdfService().buildPdf(
@@ -141,12 +202,13 @@ void main() {
         expect(copy.challan.remarks, hasLength(180));
       }
       expect(RegExp(r'/Type\s*/Page\b').allMatches(source), hasLength(1));
+      expect(source, contains('[(1,200.12)]'));
       expect(source, isNot(contains('SpeedyBill')));
     },
   );
 
   test(
-    'generated filename is stable and includes FY, number and revision',
+    'generated current filename is canonical without revision clutter',
     () async {
       final directory = await Directory.systemTemp.createTemp(
         'dreamt_billing_pdf_',
@@ -165,7 +227,7 @@ void main() {
         generated.filePath,
         endsWith(
           '2026-27${Platform.pathSeparator}Challans'
-          '${Platform.pathSeparator}Challan_42_r001.pdf',
+          '${Platform.pathSeparator}Challan_42.pdf',
         ),
       );
       expect(await File(generated.filePath).exists(), isTrue);
@@ -177,7 +239,91 @@ void main() {
         ),
       );
       expect(await File(generated.latestFilePath!).exists(), isTrue);
+      expect(generated.filePath, generated.latestFilePath);
+      expect(
+        await File(
+          generated.filePath,
+        ).parent.list().where((entry) => entry is File).length,
+        1,
+      );
       expect(generated.contentSha256, hasLength(64));
+    },
+  );
+
+  test(
+    'current Challan rendering stays separate from historical data and current profile changes',
+    () async {
+      final originalCompany = testCompanySnapshot(
+        legalBusinessName: 'Demo Textile Traders',
+        displayName: 'Demo Textile Traders',
+      );
+      final service = LocalChallanPdfService();
+      final historical = latin1.decode(
+        await service.buildPdf(
+          testChallan(
+            takaCount: 1,
+            revision: 1,
+            metresOverride: '55.25',
+            remarks: 'Historical revision',
+            company: originalCompany,
+          ),
+        ),
+        allowInvalid: true,
+      );
+      final current = latin1.decode(
+        await service.buildPdf(
+          testChallan(
+            takaCount: 1,
+            revision: 2,
+            metresOverride: '65.75',
+            remarks: 'Current revision',
+            company: originalCompany,
+          ),
+        ),
+        allowInvalid: true,
+      );
+
+      expect(historical, contains('[(55.25)]'));
+      expect(historical, contains('[(Historical)]'));
+      expect(current, contains('[(65.75)]'));
+      expect(current, contains('[(Current)]'));
+      expect(current, isNot(contains('[(Historical)]')));
+      expect(current, contains('[(Demo)]'));
+      expect(current, contains('[(Textile)]'));
+      expect(current, contains('[(Traders)]'));
+      expect(current, isNot(contains('[(Tex)]')));
+    },
+  );
+
+  test(
+    'deleted Challan PDF and Challans directory are recreated on demand',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'speedybill_missing_challan_pdf_',
+      );
+      addTearDown(() async {
+        if (await directory.exists()) await directory.delete(recursive: true);
+      });
+      final service = LocalChallanPdfService(
+        supportDirectory: () async => directory,
+      );
+      final challan = testChallan(
+        takaCount: 1,
+        revision: 2,
+        metresOverride: '65.75',
+      );
+      final first = await service.generateAndSave(challan);
+      await File(first.filePath).parent.delete(recursive: true);
+
+      final recovered = await service.generateAndSave(challan);
+
+      expect(recovered.filePath, first.filePath);
+      expect(await File(recovered.filePath).exists(), isTrue);
+      final source = latin1.decode(
+        await File(recovered.filePath).readAsBytes(),
+        allowInvalid: true,
+      );
+      expect(source, contains('[(65.75)]'));
     },
   );
 }
@@ -188,4 +334,14 @@ String _between(String source, String start, String end) {
   expect(startIndex, greaterThanOrEqualTo(0));
   expect(endIndex, greaterThan(startIndex));
   return source.substring(startIndex, endIndex);
+}
+
+String _formatHundredths(int hundredths) {
+  final whole = hundredths ~/ 100;
+  final fraction = (hundredths % 100).toString().padLeft(2, '0');
+  final digits = whole.toString();
+  final grouped = digits.length <= 3
+      ? digits
+      : '${digits.substring(0, digits.length - 3).replaceAllMapped(RegExp(r'(\d)(?=(\d{2})+(?!\d))'), (match) => '${match[1]},')},${digits.substring(digits.length - 3)}';
+  return '$grouped.$fraction';
 }

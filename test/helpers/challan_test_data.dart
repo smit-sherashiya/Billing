@@ -1,6 +1,7 @@
 import 'package:dreamt_billing/features/challans/domain/challan.dart';
 
 CompanySnapshot testCompanySnapshot({
+  String legalBusinessName = 'JAY TEX',
   String displayName = 'JAY TEX',
   String? logoPath,
   String? logoAssetId,
@@ -8,7 +9,7 @@ CompanySnapshot testCompanySnapshot({
   return CompanySnapshot(
     profileVersionId: 1,
     profileVersionNumber: 1,
-    legalBusinessName: 'JAY TEX',
+    legalBusinessName: legalBusinessName,
     displayName: displayName,
     logoPath: logoPath,
     logoAssetId: logoAssetId,
@@ -135,6 +136,8 @@ Challan testChallan({
   String? logoPath,
   String? logoAssetId,
   String? metresOverride,
+  int revision = 1,
+  CompanySnapshot? company,
 }) {
   final entries = testTakaEntries(
     takaCount,
@@ -147,8 +150,10 @@ Challan testChallan({
     documentNumber: 42,
     challanDate: DateTime.utc(2026, 8, 1),
     status: ChallanStatus.billPending,
-    currentRevision: 1,
-    company: testCompanySnapshot(logoPath: logoPath, logoAssetId: logoAssetId),
+    currentRevision: revision,
+    company:
+        company ??
+        testCompanySnapshot(logoPath: logoPath, logoAssetId: logoAssetId),
     partyId: 1,
     party: testPartySnapshot(partyName: partyName),
     broker: BrokerSnapshot(brokerId: 1, brokerName: brokerName),

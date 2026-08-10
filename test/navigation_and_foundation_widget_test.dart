@@ -21,9 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'helpers/test_app_coordinator.dart';
 
 void main() {
-  testWidgets('authenticated default route opens Yearly Transactions', (
-    tester,
-  ) async {
+  testWidgets('authenticated default route opens Transactions', (tester) async {
     final coordinator = testCoordinator();
     final container = ProviderContainer(
       overrides: [
@@ -91,7 +89,15 @@ void main() {
       router.routeInformationProvider.value.uri.path,
       '/history/challans/1/revisions/1',
     );
-    expect(find.text('Revision Snapshot'), findsWidgets);
+    expect(find.textContaining('Revision 1'), findsOneWidget);
+    expect(find.byKey(const Key('workflow-back-action')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('sidebar-history')),
+        matching: find.byKey(const Key('sidebar-selected-indicator')),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Login'), findsNothing);
   });
 
