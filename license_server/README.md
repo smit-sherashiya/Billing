@@ -64,6 +64,8 @@ dart run ..\tool\license_local_e2e.dart
 The generated `.dev.vars`, administrator token, and private key material are
 ignored by Git. The exercise covers activation, validation, offline grace and
 expiry, suspend/reactivate/revoke, transfer, and the request privacy boundary.
+`prepare:e2e` also generates a distinct ignored `RECOVERY_CODE_PEPPER`; neither
+pepper value is printed or written to tracked configuration.
 
 ## Administrator CLI
 
@@ -80,10 +82,19 @@ npm run admin -- revoke <licence-id>
 npm run admin -- transfer <licence-id>
 npm run admin -- rotate-code <licence-id>
 npm run admin -- audit
+npm run admin -- recovery-list
+npm run admin -- recovery-view <support-reference>
+npm run admin -- recovery-authorize <support-reference>
+npm run admin -- recovery-cancel <support-reference>
 ```
 
 The plaintext activation code is returned only by `create` and `rotate-code`.
 The CLI never stores the administrator token and requires typed confirmation
 before revoke, transfer, or rotation.
+
+Password recovery is online-only and support-authorized. The authorize command
+requires a non-sensitive verified support reason and exact typed confirmation,
+then displays a 15-minute one-time authorization code once. The server stores
+only its HMAC and never accepts or stores a local account password or hash.
 
 See `../docs/license_deployment.md` for user-owned deployment steps.

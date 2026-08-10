@@ -77,7 +77,7 @@ workbook synchronisation are intentionally not implemented.
   Profile branding, bank details, terms, and signature.
 - Drift/SQLite schema version 4 with a non-destructive migration from version 3.
 - On-demand yearly Sales Register `.xlsx` export from current Bill rows.
-- Exactly one visible `Sales Register` worksheet with the approved 15 columns,
+- Exactly one visible `Sales Register` worksheet with the approved 14 columns,
   typed date/numeric/text cells, frozen/filterable headers, readable widths,
   wrapped long text, and a subtle Cancelled-row treatment.
 - Finalised and Cancelled Bills are exported; Draft Bills are excluded.
@@ -280,7 +280,7 @@ selection uses `HttpLicenseService` only with complete valid configuration.
 
 1. Activate the computer.
 2. When no local user exists, create the single username and password. The
-   password must contain at least 12 characters.
+   password must contain at least 8 characters.
 3. Complete the guided business profile.
 4. On later starts, validate the licence and log in again.
 5. After login and profile completion, open Yearly Transactions for the current
@@ -315,6 +315,9 @@ flutter analyze
 flutter test
 flutter build windows --release
 ```
+
+For the production-licence x64 bundle and client installer procedure, see
+[`docs/windows_release.md`](docs/windows_release.md).
 
 Tests use in-memory databases and fake repositories/services. They do not call
 a real network.

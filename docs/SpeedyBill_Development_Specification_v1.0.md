@@ -402,15 +402,15 @@ Canonical v1.0 columns:
 5. Party GSTIN
 6. Total Taka
 7. Total Metres
-8. Rate
-9. Taxable Amount
-10. CGST Amount
-11. SGST Amount
-12. Bill Amount
-13. Status
+8. Unit
+9. Rate
+10. Taxable Amount
+11. CGST Amount
+12. SGST Amount
+13. Bill Amount
 14. Remark
 
-Do not repeat Unit as a separate column in the canonical v1.0 export. GST percentages are fixed by product policy and should be shown once in workbook context/header rather than repeated as row columns.
+Show `GST: CGST 2.5% + SGST 2.5%` once in the worksheet context row. Do not repeat GST percentage columns in transaction rows.
 
 Include Finalised and Cancelled Bills; exclude Drafts. Cancelled values remain unchanged and are identified by Status. The Excel Remark is an internal Sales Register remark and is distinct from Challan Remark and Bill Remark.
 

@@ -260,10 +260,13 @@ After this Product Specification is reviewed and approved, inspect the actual Fl
 | 5 | Party GSTIN |
 | 6 | Total Taka |
 | 7 | Total Metres |
-| 8 | Rate |
-| 9 | Taxable Amount |
-| 10 | CGST Amount |
-| 11 | SGST Amount |
-| 12 | Bill Amount |
-| 13 | Status |
+| 8 | Unit |
+| 9 | Rate |
+| 10 | Taxable Amount |
+| 11 | CGST Amount |
+| 12 | SGST Amount |
+| 13 | Bill Amount |
 | 14 | Remark |
+
+The worksheet shows `GST: CGST 2.5% + SGST 2.5%` once above the
+column header. GST percentage columns are not repeated in transaction rows.
