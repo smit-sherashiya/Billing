@@ -173,8 +173,9 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
         setState(() {
           _editing = false;
           _errors = const {};
-          _notice = 'Profile changes saved.';
+          _notice = null;
         });
+        showSpeedySnackBar(context, 'Profile saved.');
       }
       return true;
     } finally {
@@ -191,8 +192,12 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
     if (mounted) {
       setState(() {
         _editing = false;
-        _notice = 'Previous profile restored as a new revision.';
+        _notice = null;
       });
+      showSpeedySnackBar(
+        context,
+        'Previous profile restored as a new revision.',
+      );
     }
   }
 
@@ -209,11 +214,12 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
             newPassword: values.newPassword,
           );
       if (mounted) {
-        setState(() {
-          _notice = changed
-              ? 'Login password changed.'
-              : 'Current password was not accepted.';
-        });
+        if (changed) {
+          setState(() => _notice = null);
+          showSpeedySnackBar(context, 'Login password changed.');
+        } else {
+          setState(() => _notice = 'Current password was not accepted.');
+        }
       }
     } on FormatException catch (error) {
       if (mounted) setState(() => _notice = error.message);

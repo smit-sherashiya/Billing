@@ -262,9 +262,44 @@ class BusinessProfileSectionForm extends StatelessWidget {
     int maxLines = 1,
     String? hint,
   }) {
+    if (!editable) {
+      return Semantics(
+        readOnly: true,
+        label: '$label: ${textController.text}',
+        child: Container(
+          key: ValueKey('business-profile-view-$errorKey'),
+          constraints: BoxConstraints(minHeight: maxLines > 1 ? 112 : 56),
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(
+                  color: Color(0xFF667085),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const SizedBox(height: 6),
+              SelectableText(
+                textController.text.trim().isEmpty
+                    ? '\u2014'
+                    : textController.text,
+                maxLines: maxLines,
+                style: const TextStyle(
+                  color: Color(0xFF1D2939),
+                  fontSize: 14,
+                  height: 1.4,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return TextField(
       controller: textController,
-      readOnly: !editable,
       onChanged: (_) => onChanged?.call(),
       maxLines: maxLines,
       textInputAction: maxLines > 1

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../features/authentication/domain/password_policy.dart';
 import '../design_system/design_system.dart';
 
 class PasswordChangeRequest {
@@ -30,7 +31,8 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
   final _current = TextEditingController();
   final _next = TextEditingController();
   final _confirm = TextEditingController();
-  String? _error;
+  String? _newPasswordError;
+  String? _confirmationError;
 
   @override
   void dispose() {
@@ -62,7 +64,15 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
             controller: _next,
             obscureText: true,
             textInputAction: TextInputAction.next,
-            decoration: const InputDecoration(labelText: 'New password'),
+            onChanged: (_) {
+              if (_newPasswordError != null) {
+                setState(() => _newPasswordError = null);
+              }
+            },
+            decoration: InputDecoration(
+              labelText: 'New password',
+              errorText: _newPasswordError,
+            ),
           ),
           const SizedBox(height: SpeedySpacing.sm),
           TextField(
@@ -70,9 +80,14 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
             controller: _confirm,
             obscureText: true,
             onSubmitted: (_) => _submit(),
+            onChanged: (_) {
+              if (_confirmationError != null) {
+                setState(() => _confirmationError = null);
+              }
+            },
             decoration: InputDecoration(
               labelText: 'Confirm new password',
-              errorText: _error,
+              errorText: _confirmationError,
             ),
           ),
         ],
@@ -92,8 +107,18 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
   );
 
   void _submit() {
+    if (!PasswordPolicy.meetsMinimumLength(_next.text)) {
+      setState(() {
+        _newPasswordError = PasswordPolicy.minimumLengthMessage;
+        _confirmationError = null;
+      });
+      return;
+    }
     if (_next.text != _confirm.text) {
-      setState(() => _error = 'New passwords do not match.');
+      setState(() {
+        _newPasswordError = null;
+        _confirmationError = 'New passwords do not match.';
+      });
       return;
     }
     Navigator.pop(

@@ -16,16 +16,56 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   late Future<String> _pdfRoot;
+  late Future<bool> _billCopyLabelsEnabled;
   bool _changingFolder = false;
+  bool _changingBillCopyLabels = false;
 
   @override
   void initState() {
     super.initState();
     _reloadPdfRoot();
+    _reloadBillCopyLabels();
   }
 
   void _reloadPdfRoot() {
     _pdfRoot = ref.read(pdfFolderRepositoryProvider).getRootFolder();
+  }
+
+  void _reloadBillCopyLabels() {
+    _billCopyLabelsEnabled = ref
+        .read(billCopyLabelSettingsRepositoryProvider)
+        .areCopyLabelsEnabled();
+  }
+
+  Future<void> _setBillCopyLabels(bool enabled) async {
+    if (_changingBillCopyLabels) return;
+    setState(() => _changingBillCopyLabels = true);
+    try {
+      await ref
+          .read(billCopyLabelSettingsRepositoryProvider)
+          .setCopyLabelsEnabled(enabled);
+      if (!mounted) return;
+      setState(_reloadBillCopyLabels);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            enabled
+                ? 'Bill copy labels enabled.'
+                : 'Bill copy labels disabled.',
+          ),
+        ),
+      );
+    } on Object catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Bill copy labels could not be updated: $error'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _changingBillCopyLabels = false);
+    }
   }
 
   Future<void> _changePdfFolder(String current) async {
@@ -111,6 +151,29 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               onPressed: path == null || _changingFolder
                                   ? null
                                   : () => _changePdfFolder(path),
+                            ),
+                          );
+                        },
+                      ),
+                      const Divider(height: 1),
+                      FutureBuilder<bool>(
+                        future: _billCopyLabelsEnabled,
+                        builder: (context, snapshot) {
+                          final enabled = snapshot.data ?? true;
+                          return _SettingsTile(
+                            icon: Icons.copy_all_outlined,
+                            title: 'Bill Copy Labels',
+                            subtitle:
+                                'Show Original, Duplicate, and Triplicate labels on Bills',
+                            trailing: Switch(
+                              key: const Key('bill-copy-labels-toggle'),
+                              value: enabled,
+                              onChanged:
+                                  snapshot.connectionState ==
+                                          ConnectionState.waiting ||
+                                      _changingBillCopyLabels
+                                  ? null
+                                  : _setBillCopyLabels,
                             ),
                           );
                         },

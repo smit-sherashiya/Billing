@@ -193,10 +193,13 @@ class _BusinessProfileSettingsScreenState
       _controller!.load(ref.read(appCoordinatorProvider).activeProfile!.data);
       await _reloadSupportingData();
       _editing = false;
+      if (mounted) {
+        showSpeedySnackBar(context, 'Business Profile saved.');
+      }
     }
     setState(() {
       _errors = const {};
-      _notice = ref.read(appCoordinatorProvider).statusMessage;
+      _notice = saved ? null : ref.read(appCoordinatorProvider).statusMessage;
     });
     return saved;
   }
@@ -218,8 +221,18 @@ class _BusinessProfileSettingsScreenState
     if (restored) {
       _controller!.load(ref.read(appCoordinatorProvider).activeProfile!.data);
       await _reloadSupportingData();
+      if (mounted) {
+        showSpeedySnackBar(
+          context,
+          'Previous Business Profile restored as the current version.',
+        );
+      }
     }
-    setState(() => _notice = ref.read(appCoordinatorProvider).statusMessage);
+    setState(
+      () => _notice = restored
+          ? null
+          : ref.read(appCoordinatorProvider).statusMessage,
+    );
   }
 
   @override
