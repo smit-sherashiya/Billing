@@ -86,6 +86,7 @@ license_server/coverage/
 license_server/dist/
 license_server/generated_secrets/
 license_server/wrangler.deploy.jsonc
+/installer/windows/release-license-defines.json
 
 # Symbolication related
 app.*.symbols
