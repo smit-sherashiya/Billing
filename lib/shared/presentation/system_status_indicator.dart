@@ -17,7 +17,7 @@ class SystemStatusIndicator extends StatelessWidget {
   final LicenseStatus licenseStatus;
   final BackupUiStatus backupStatus;
   final DateTime? lastSuccessfulBackupUtc;
-  final VoidCallback? onBackupNow;
+  final Future<void> Function()? onBackupNow;
 
   @override
   Widget build(BuildContext context) {
@@ -30,8 +30,10 @@ class SystemStatusIndicator extends StatelessWidget {
       key: const Key('system-status-action'),
       tooltip: 'Open System Status',
       position: PopupMenuPosition.under,
-      onSelected: (action) {
-        if (action == _SystemStatusAction.backupNow) onBackupNow?.call();
+      onSelected: (action) async {
+        if (action == _SystemStatusAction.backupNow) {
+          await onBackupNow?.call();
+        }
       },
       itemBuilder: (context) => [
         PopupMenuItem<_SystemStatusAction>(
@@ -74,16 +76,28 @@ class SystemStatusIndicator extends StatelessWidget {
             ),
           ),
         ),
-        if (onBackupNow != null && backupStatus != BackupUiStatus.running)
-          const PopupMenuDivider(),
-        if (onBackupNow != null && backupStatus != BackupUiStatus.running)
-          const PopupMenuItem<_SystemStatusAction>(
-            value: _SystemStatusAction.backupNow,
+        if (onBackupNow != null) const PopupMenuDivider(),
+        if (onBackupNow != null)
+          PopupMenuItem<_SystemStatusAction>(
+            key: const Key('system-backup-now-action'),
+            enabled: backupStatus != BackupUiStatus.running,
+            value: backupStatus == BackupUiStatus.running
+                ? null
+                : _SystemStatusAction.backupNow,
             child: ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
-              leading: Icon(Icons.backup_outlined),
-              title: Text('Back up now'),
+              leading: backupStatus == BackupUiStatus.running
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.backup_outlined),
+              title: Text(
+                backupStatus == BackupUiStatus.running
+                    ? 'Backing up\u2026'
+                    : 'Back up now',
+              ),
             ),
           ),
       ],
@@ -148,6 +162,14 @@ class SystemStatusSummary {
         issueLabel: 'The most recent backup attempt did not complete.',
       );
     }
+    if (backupStatus == BackupUiStatus.running) {
+      return SystemStatusSummary(
+        compactLabel: 'Backup running',
+        kind: SpeedyStatusKind.info,
+        licenseLabel: licenseLabel,
+        backupLabel: backupLabel,
+      );
+    }
     if (licenseStatus == LicenseStatus.networkUnavailable ||
         lastSuccessfulBackupUtc == null) {
       return SystemStatusSummary(
@@ -158,14 +180,6 @@ class SystemStatusSummary {
         issueLabel: licenseStatus == LicenseStatus.networkUnavailable
             ? 'Online licence validation is currently unavailable.'
             : 'A completed local backup has not been reported yet.',
-      );
-    }
-    if (backupStatus == BackupUiStatus.running) {
-      return SystemStatusSummary(
-        compactLabel: 'Backup running',
-        kind: SpeedyStatusKind.info,
-        licenseLabel: licenseLabel,
-        backupLabel: backupLabel,
       );
     }
     return SystemStatusSummary(

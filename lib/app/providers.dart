@@ -48,6 +48,7 @@ import '../features/challans/domain/challan_validation_service.dart';
 import '../features/licensing/data/drift_license_repository.dart';
 import '../features/licensing/data/fake_license_service.dart';
 import '../features/licensing/data/http_license_service.dart';
+import '../features/licensing/data/license_client_configuration.dart';
 import '../features/licensing/data/unconfigured_license_service.dart';
 import '../features/licensing/domain/license_repository.dart';
 import '../features/licensing/domain/license_service.dart';
@@ -72,6 +73,8 @@ import '../features/sales_register/domain/sales_register_repository.dart';
 import '../features/sales_register/domain/sales_register_validator.dart';
 import '../features/sales_register/domain/sales_register_workbook_service.dart';
 import '../features/settings/data/drift_pdf_folder_repository.dart';
+import '../features/settings/data/drift_bill_copy_label_settings_repository.dart';
+import '../features/settings/domain/bill_copy_label_settings_repository.dart';
 import '../features/settings/domain/pdf_folder_repository.dart';
 import '../features/startup/application/app_coordinator.dart';
 import '../features/transactions/data/drift_document_transaction_repository.dart';
@@ -219,10 +222,9 @@ final partyRepositoryProvider = Provider<PartyRepository>(
   ),
 );
 
-final partyListControllerProvider =
-    ChangeNotifierProvider.autoDispose<PartyListController>(
-      (ref) => PartyListController(ref.watch(partyRepositoryProvider)),
-    );
+final partyListControllerProvider = ChangeNotifierProvider<PartyListController>(
+  (ref) => PartyListController(ref.watch(partyRepositoryProvider)),
+);
 
 final brokerValidationServiceProvider = Provider<BrokerValidationService>(
   (ref) => BrokerValidationService(),
@@ -240,7 +242,7 @@ final brokerRepositoryProvider = Provider<BrokerRepository>(
 );
 
 final brokerListControllerProvider =
-    ChangeNotifierProvider.autoDispose<BrokerListController>(
+    ChangeNotifierProvider<BrokerListController>(
       (ref) => BrokerListController(ref.watch(brokerRepositoryProvider)),
     );
 
@@ -273,6 +275,12 @@ final challanRepositoryProvider = Provider<ChallanRepository>(
 final pdfFolderRepositoryProvider = Provider<PdfFolderRepository>(
   (ref) => DriftPdfFolderRepository(ref.watch(databaseProvider)),
 );
+
+final billCopyLabelSettingsRepositoryProvider =
+    Provider<BillCopyLabelSettingsRepository>(
+      (ref) =>
+          DriftBillCopyLabelSettingsRepository(ref.watch(databaseProvider)),
+    );
 
 final documentPdfStorageServiceProvider = Provider<DocumentPdfStorageService>(
   (ref) => DocumentPdfStorageService(ref.watch(pdfFolderRepositoryProvider)),
@@ -309,6 +317,9 @@ final billPdfServiceProvider = Provider<BillPdfService>(
   (ref) => LocalBillPdfService(
     storageService: ref.watch(documentPdfStorageServiceProvider),
     assetLoader: ref.watch(managedAssetRepositoryProvider).getBytes,
+    copyLabelsEnabledLoader: ref
+        .watch(billCopyLabelSettingsRepositoryProvider)
+        .areCopyLabelsEnabled,
   ),
 );
 

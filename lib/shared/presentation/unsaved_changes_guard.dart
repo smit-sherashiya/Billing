@@ -10,6 +10,7 @@ Future<UnsavedChangesDecision> promptUnsavedChanges(
   return await showDialog<UnsavedChangesDecision>(
         context: context,
         builder: (context) => AlertDialog(
+          scrollable: true,
           title: const Text('Unsaved changes'),
           content: const Text('Save your changes before leaving this screen?'),
           actions: [
@@ -38,6 +39,7 @@ Future<bool> confirmDiscardUnsavedChanges(BuildContext context) async {
   return await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
+          scrollable: true,
           title: const Text('Discard unsaved changes?'),
           content: const Text(
             'Your changes have not been saved. Leave this screen and discard them?',

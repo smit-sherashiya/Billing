@@ -20,8 +20,11 @@ class BrandMark extends StatelessWidget {
         assetPath,
         width: compact ? 132 : 176,
         height: compact ? 32 : 44,
-        fit: BoxFit.contain,
-        alignment: Alignment.centerLeft,
+        // The source PNG has a wide transparent canvas around a centred mark.
+        // Cover crops only that transparent canvas so the visible mark fills
+        // this shared optical bound without per-surface padding offsets.
+        fit: BoxFit.cover,
+        alignment: Alignment.center,
         semanticLabel: '${AppBranding.applicationName} logo',
       );
     }
