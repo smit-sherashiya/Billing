@@ -56,10 +56,29 @@ class _PreviewAppState extends State<PreviewApp> {
     return MaterialApp.router(
       title: '${AppBranding.applicationName} UI Preview',
       debugShowCheckedModeBanner: true,
-      theme: SpeedyBillTheme.light,
+      theme: SpeedyBillTheme.light.copyWith(
+        pageTransitionsTheme: const PageTransitionsTheme(
+          builders: {
+            TargetPlatform.windows: _PreviewNoPageTransitionsBuilder(),
+          },
+        ),
+      ),
       routerConfig: _router,
     );
   }
+}
+
+class _PreviewNoPageTransitionsBuilder extends PageTransitionsBuilder {
+  const _PreviewNoPageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => child;
 }
 
 GoRouter _buildPreviewRouter(String initialLocation) => GoRouter(
@@ -67,7 +86,17 @@ GoRouter _buildPreviewRouter(String initialLocation) => GoRouter(
   routes: [
     GoRoute(path: '/preview', builder: (context, state) => const PreviewHome()),
     ShellRoute(
-      builder: (context, state, child) => PreviewRouteFrame(child: child),
+      pageBuilder: (context, state, child) => NoTransitionPage<void>(
+        key: const ValueKey('preview-desktop-shell'),
+        child: PreviewRouteFrame(
+          child: DesktopShellHost(
+            routeContext: DesktopRouteContext.fromLocation(
+              _canonicalPreviewLocation(state.uri.path),
+            ),
+            child: child,
+          ),
+        ),
+      ),
       routes: [
         GoRoute(
           path: '/shell',
@@ -378,6 +407,19 @@ GoRouter _buildPreviewRouter(String initialLocation) => GoRouter(
     ),
   ),
 );
+
+String _canonicalPreviewLocation(String location) {
+  for (final module in ['transactions', 'parties', 'brokers', 'history']) {
+    if (location == '/$module' || location.startsWith('/$module/')) {
+      return location;
+    }
+    if (location.startsWith('/$module-')) return '/$module';
+  }
+  if (location.startsWith('/settings/qualities-')) {
+    return '/settings/qualities';
+  }
+  return location;
+}
 
 class _EmptyPreviewTransactionRepository
     implements DocumentTransactionRepository {

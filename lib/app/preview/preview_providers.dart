@@ -71,6 +71,9 @@ class PreviewDependencies {
       runtime.transactions,
     ),
     pdfFolderRepositoryProvider.overrideWithValue(runtime.pdfFolders),
+    billCopyLabelSettingsRepositoryProvider.overrideWithValue(
+      runtime.billCopyLabels,
+    ),
     documentPdfStorageServiceProvider.overrideWithValue(runtime.pdfStorage),
     challanPdfServiceProvider.overrideWithValue(runtime.challanPdfs),
     billPdfServiceProvider.overrideWithValue(runtime.billPdfs),

@@ -103,7 +103,7 @@ void main() {
   });
 
   for (final route in <String, String>{
-    '/transactions': 'Yearly Transactions',
+    '/transactions': 'Transactions',
     '/transactions-empty': 'No transactions for 2026-27',
     '/transactions-no-results': 'No matching transactions',
     '/transactions-export-idle': 'Export Sales Register',
@@ -112,21 +112,21 @@ void main() {
     '/transactions-export-blocked': 'Export Sales Register',
     '/transactions-export-error': 'Export Sales Register',
     '/brokers': 'Broker Master',
-    '/challans/1/edit': 'Challan',
-    '/challans/1': 'Challan Details',
-    '/bills/1/edit': 'Bill',
-    '/bills/1': 'Bill Details',
-    '/bills/2/edit': 'Bill Draft',
-    '/bills/3': 'Bill Details',
-    '/bills/4': 'Bill Details',
+    '/challans/1/edit': 'Challan 42',
+    '/challans/1': 'Challan 42',
+    '/bills/1/edit': 'Bill 42',
+    '/bills/1': 'Bill 42',
+    '/bills/2/edit': 'Bill 43',
+    '/bills/3': 'Bill 44',
+    '/bills/4': 'Bill 45',
     '/settings/business-profile': 'Business Profile',
-    '/profile': 'Profile',
+    '/profile': 'User Profile',
     '/settings/qualities': 'Quality Master',
     '/settings': 'Settings',
     '/history': 'Document History',
     '/history-empty': 'No document history yet',
     '/history-no-results': 'No matching history',
-    '/history/transactions/1': 'Revision History',
+    '/history/transactions/1': 'Read-only revision record',
     '/history/challans/1/revisions/2': 'CURRENT',
     '/history/challans/1/revisions/1': 'OLD VERSION',
     '/history/bills/1/revisions/1': 'OLD VERSION',
@@ -141,6 +141,29 @@ void main() {
       expect(find.byKey(const Key('preview-home-action')), findsOneWidget);
       expect(find.text('Login'), findsNothing);
       expect(find.textContaining('Activate SpeedyBill'), findsNothing);
+      _expectNoUnexpectedWidgetException(tester);
+    });
+  }
+
+  for (final route in <String, String>{
+    '/transactions/1': 'Transactions  ›  Document 42',
+    '/challans/1': 'Transactions  ›  Challan 42',
+    '/challans/1/edit': 'Transactions  ›  Challan 42  ›  Edit',
+    '/challans/2/bill-pending': 'Transactions  ›  Challan 43  ›  Bill pending',
+    '/bills/1': 'Transactions  ›  Bill 42',
+    '/bills/1/edit': 'Transactions  ›  Bill 42  ›  Edit',
+    '/history/transactions/1': 'History  ›  Document 42',
+    '/history/challans/1/revisions/2': 'History  ›  Challan 42  ›  Revision 2',
+    '/history/bills/1/revisions/1': 'History  ›  Bill 42  ›  Revision 1',
+  }.entries) {
+    testWidgets('breadcrumb uses document identity for ${route.key}', (
+      tester,
+    ) async {
+      await _setDesktopSize(tester);
+      await tester.pumpWidget(SpeedyBillPreview(initialLocation: route.key));
+      await tester.pumpAndSettle();
+
+      expect(_breadcrumbText(tester), route.value);
       _expectNoUnexpectedWidgetException(tester);
     });
   }
@@ -214,6 +237,16 @@ void main() {
     }
     expect(tester.takeException(), isNull);
   });
+}
+
+String _breadcrumbText(WidgetTester tester) {
+  final text = tester.widget<Text>(
+    find.descendant(
+      of: find.byKey(const Key('application-page-context')),
+      matching: find.byType(Text),
+    ),
+  );
+  return text.data ?? text.textSpan!.toPlainText();
 }
 
 Future<void> _setDesktopSize(WidgetTester tester) async {

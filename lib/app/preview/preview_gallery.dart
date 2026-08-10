@@ -27,7 +27,7 @@ const previewDestinations = [
     icon: Icons.desktop_windows_outlined,
   ),
   PreviewDestination(
-    title: 'Yearly Transactions',
+    title: 'Transactions',
     subtitle: 'Billed, bill-pending, and cancelled sample transactions.',
     path: '/transactions',
     icon: Icons.receipt_long_outlined,

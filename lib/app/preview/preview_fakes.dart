@@ -37,6 +37,7 @@ import '../../features/sales_register/domain/sales_register_repository.dart';
 import '../../features/sales_register/domain/sales_register_row.dart';
 import '../../features/sales_register/domain/sales_register_workbook_service.dart';
 import '../../features/settings/domain/pdf_folder_repository.dart';
+import '../../features/settings/domain/bill_copy_label_settings_repository.dart';
 import '../../features/transactions/domain/document_transaction.dart';
 import '../../features/transactions/domain/document_transaction_repository.dart';
 import '../../features/user_profile/domain/user_profile.dart';
@@ -59,6 +60,7 @@ class PreviewRuntime {
       licensing = PreviewBlockedLicenseService(),
       licenseRecords = PreviewLicenseRepository(),
       pdfFolders = PreviewPdfFolderRepository(),
+      billCopyLabels = PreviewBillCopyLabelSettingsRepository(),
       managedFiles = PreviewManagedFileStorageService(),
       salesRegister = PreviewSalesRegisterRepository(),
       backup = PreviewBlockedBackupService();
@@ -73,6 +75,7 @@ class PreviewRuntime {
   final PreviewBlockedLicenseService licensing;
   final PreviewLicenseRepository licenseRecords;
   final PreviewPdfFolderRepository pdfFolders;
+  final PreviewBillCopyLabelSettingsRepository billCopyLabels;
   final PreviewManagedFileStorageService managedFiles;
   final PreviewSalesRegisterRepository salesRegister;
   final PreviewBlockedBackupService backup;
@@ -565,6 +568,17 @@ class PreviewPdfFolderRepository implements PdfFolderRepository {
   Future<void> setRootFolder(String path) async => _path = path;
 }
 
+class PreviewBillCopyLabelSettingsRepository
+    implements BillCopyLabelSettingsRepository {
+  bool _enabled = true;
+
+  @override
+  Future<bool> areCopyLabelsEnabled() async => _enabled;
+
+  @override
+  Future<void> setCopyLabelsEnabled(bool enabled) async => _enabled = enabled;
+}
+
 class PreviewDocumentPdfStorageService extends DocumentPdfStorageService {
   PreviewDocumentPdfStorageService(super.folderRepository);
   @override
@@ -581,12 +595,25 @@ class PreviewDocumentPdfStorageService extends DocumentPdfStorageService {
     required int revisionNumber,
     required Uint8List bytes,
   }) async => StoredPdfFiles(
-    revisionFilePath:
-        'preview://${kind.name}/$financialYear/$documentNumber-r$revisionNumber.pdf',
-    latestFilePath: 'preview://${kind.name}/$financialYear/$documentNumber.pdf',
+    currentFilePath:
+        'preview://${kind.name}/$financialYear/$documentNumber.pdf',
   );
   @override
   Future<void> openFolder(String filePath) async {}
+  @override
+  Future<void> openPdf(String filePath) async {}
+  @override
+  Future<void> openDocumentFolder({
+    required PdfDocumentKind kind,
+    required String financialYear,
+    required int documentNumber,
+  }) async {}
+  @override
+  Future<bool> currentFileExists({
+    required PdfDocumentKind kind,
+    required String financialYear,
+    required int documentNumber,
+  }) async => true;
 }
 
 class PreviewChallanPdfService implements ChallanPdfService {
