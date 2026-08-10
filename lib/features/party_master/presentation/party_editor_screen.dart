@@ -110,7 +110,15 @@ class _PartyEditorScreenState extends ConsumerState<PartyEditorScreen> {
           : await repository.add(form.details);
       form.markSaved();
       if (mounted) {
-        context.go('/parties/${saved.id}');
+        showSpeedySnackBar(
+          context,
+          _isEditing ? 'Party changes saved.' : 'Party added.',
+        );
+        if (_isEditing && context.canPop()) {
+          context.pop(saved.id);
+        } else {
+          context.pushReplacement('/parties/${saved.id}');
+        }
       }
     } on Object {
       if (mounted) {
@@ -195,7 +203,13 @@ class _PartyEditorScreenState extends ConsumerState<PartyEditorScreen> {
     }
     _form?.markSaved();
     if (mounted) {
-      context.go(_existing == null ? '/parties' : '/parties/${_existing!.id}');
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go(
+          _existing == null ? '/parties' : '/parties/${_existing!.id}',
+        );
+      }
     }
   }
 
@@ -270,7 +284,7 @@ class _PartyEditorScreenState extends ConsumerState<PartyEditorScreen> {
     return UnsavedChangesGuard(
       hasUnsavedChanges: _form?.isDirty == true,
       child: DesktopShell(
-        selectedIndex: 0,
+        selectedIndex: 1,
         title: _isEditing ? 'Edit Party' : 'Add Party',
         onBeforeNavigate: _confirmNavigation,
         child: body,

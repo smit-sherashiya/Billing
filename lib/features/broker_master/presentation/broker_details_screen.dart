@@ -100,7 +100,7 @@ class _BrokerDetailsScreenState extends ConsumerState<BrokerDetailsScreen> {
                   key: const Key('edit-broker-action'),
                   label: 'Edit Broker',
                   icon: Icons.edit_outlined,
-                  onPressed: () => context.go('/brokers/${broker.id}/edit'),
+                  onPressed: () => context.push('/brokers/${broker.id}/edit'),
                 ),
               ],
             ),

@@ -27,13 +27,17 @@ class _BrokerListScreenState extends ConsumerState<BrokerListScreen> {
   @override
   void initState() {
     super.initState();
-    final initialQuery = widget.initialQuery ?? '';
+    final controller = ref.read(brokerListControllerProvider);
+    final initialQuery = widget.initialQuery?.isNotEmpty == true
+        ? widget.initialQuery!
+        : controller.query;
     _searchController = TextEditingController(text: initialQuery);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final controller = ref.read(brokerListControllerProvider);
-      initialQuery.isEmpty
-          ? controller.load()
-          : controller.setQuery(initialQuery);
+      if (widget.initialQuery?.isNotEmpty == true) {
+        controller.setQuery(widget.initialQuery!);
+      } else if (!controller.initialized) {
+        controller.load();
+      }
     });
   }
 
@@ -102,7 +106,7 @@ class _BrokerListScreenState extends ConsumerState<BrokerListScreen> {
                       key: const Key('add-broker-action'),
                       label: 'Add Broker',
                       icon: Icons.add,
-                      onPressed: () => context.go('/brokers/new'),
+                      onPressed: () => context.push('/brokers/new'),
                     ),
                   ],
                 ),
@@ -201,38 +205,52 @@ class _BrokerListScreenState extends ConsumerState<BrokerListScreen> {
                 _searchController.clear();
                 ref.read(brokerListControllerProvider).setQuery('');
               }
-            : () => context.go('/brokers/new'),
+            : () => context.push('/brokers/new'),
       );
     }
     return Column(
       children: [
         const _MasterListHeader(),
         Expanded(
-          child: ListView.builder(
+          child: KeyedSubtree(
             key: const Key('broker-list'),
-            itemCount: controller.brokers.length,
-            itemBuilder: (context, index) {
-              final broker = controller.brokers[index];
-              final details = broker.details;
-              return SpeedyMasterRecordRow(
-                key: ValueKey('broker-row-${broker.id}'),
-                moreMenuKey: ValueKey('broker-more-${broker.id}'),
-                title: details.brokerName,
-                metadata:
-                    [
-                          details.contactPersonName,
-                          details.mobileNumber,
-                          details.city,
-                        ]
-                        .whereType<String>()
-                        .where((value) => value.isNotEmpty)
-                        .toList(),
-                isActive: broker.isActive,
-                onView: () => context.go('/brokers/${broker.id}'),
-                onEdit: () => context.go('/brokers/${broker.id}/edit'),
-                onToggleActive: () => _changeActiveState(broker),
-              );
-            },
+            child: ListView.builder(
+              key: const PageStorageKey('broker-list-scroll'),
+              itemCount: controller.brokers.length,
+              itemBuilder: (context, index) {
+                final broker = controller.brokers[index];
+                final details = broker.details;
+                return SpeedyMasterRecordRow(
+                  key: ValueKey('broker-row-${broker.id}'),
+                  moreMenuKey: ValueKey('broker-more-${broker.id}'),
+                  title: details.brokerName,
+                  metadata:
+                      [
+                            details.contactPersonName,
+                            details.mobileNumber,
+                            details.city,
+                          ]
+                          .whereType<String>()
+                          .where((value) => value.isNotEmpty)
+                          .toList(),
+                  wideColumns: [
+                    SpeedyMasterRecordColumn(
+                      value: details.contactPersonName,
+                      width: 140,
+                    ),
+                    SpeedyMasterRecordColumn(
+                      value: details.mobileNumber,
+                      width: 116,
+                    ),
+                    SpeedyMasterRecordColumn(value: details.city, width: 116),
+                  ],
+                  isActive: broker.isActive,
+                  onView: () => context.push('/brokers/${broker.id}'),
+                  onEdit: () => context.push('/brokers/${broker.id}/edit'),
+                  onToggleActive: () => _changeActiveState(broker),
+                );
+              },
+            ),
           ),
         ),
       ],
@@ -250,17 +268,47 @@ class _MasterListHeader extends StatelessWidget {
   const _MasterListHeader();
 
   @override
-  Widget build(BuildContext context) => Container(
-    height: 36,
-    padding: const EdgeInsets.symmetric(horizontal: SpeedySpacing.md),
-    color: Theme.of(context).colorScheme.surfaceContainerLow,
-    child: Row(
-      children: [
-        Expanded(
-          child: Text('BROKER', style: Theme.of(context).textTheme.labelSmall),
-        ),
-        Text('STATUS / ACTIONS', style: Theme.of(context).textTheme.labelSmall),
-      ],
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => Container(
+      height: 36,
+      padding: const EdgeInsets.symmetric(horizontal: SpeedySpacing.md),
+      color: Theme.of(context).colorScheme.surfaceContainerLow,
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'BROKER',
+              style: Theme.of(context).textTheme.labelSmall,
+            ),
+          ),
+          if (constraints.maxWidth >= 820) ...[
+            const _HeaderCell(label: 'CONTACT', width: 140),
+            const _HeaderCell(label: 'MOBILE', width: 116),
+            const _HeaderCell(label: 'CITY', width: 116),
+          ],
+          const SizedBox(width: SpeedySpacing.md),
+          Text(
+            'STATUS / ACTIONS',
+            style: Theme.of(context).textTheme.labelSmall,
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _HeaderCell extends StatelessWidget {
+  const _HeaderCell({required this.label, required this.width});
+
+  final String label;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: SpeedySpacing.md),
+    child: SizedBox(
+      width: width,
+      child: Text(label, style: Theme.of(context).textTheme.labelSmall),
     ),
   );
 }

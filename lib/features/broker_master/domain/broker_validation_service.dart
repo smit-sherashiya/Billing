@@ -14,13 +14,15 @@ class BrokerValidationService {
     if (broker.brokerName.isEmpty) {
       errors['brokerName'] = 'Broker name is required.';
     }
-    for (final entry in {
-      'mobileNumber': broker.mobileNumber,
-      'alternateMobileNumber': broker.alternateMobileNumber,
-    }.entries) {
-      if (entry.value != null && !_mobilePattern.hasMatch(entry.value!)) {
-        errors[entry.key] = 'Enter a valid 10-digit Indian mobile number.';
-      }
+    if (broker.mobileNumber == null) {
+      errors['mobileNumber'] = 'Mobile number is required.';
+    } else if (!_mobilePattern.hasMatch(broker.mobileNumber!)) {
+      errors['mobileNumber'] = 'Enter a valid 10-digit Indian mobile number.';
+    }
+    if (broker.alternateMobileNumber != null &&
+        !_mobilePattern.hasMatch(broker.alternateMobileNumber!)) {
+      errors['alternateMobileNumber'] =
+          'Enter a valid 10-digit Indian mobile number.';
     }
     if (broker.email != null && !_emailPattern.hasMatch(broker.email!)) {
       errors['email'] = 'Enter a valid email address.';

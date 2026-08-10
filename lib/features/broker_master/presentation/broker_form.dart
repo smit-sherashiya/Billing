@@ -110,7 +110,7 @@ class BrokerForm extends StatelessWidget {
               ),
               _field(
                 controller.mobileNumber,
-                'Mobile number (optional)',
+                'Mobile number *',
                 'mobileNumber',
               ),
               _field(

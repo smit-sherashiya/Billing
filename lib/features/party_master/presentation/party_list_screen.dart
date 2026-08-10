@@ -27,12 +27,17 @@ class _PartyListScreenState extends ConsumerState<PartyListScreen> {
   @override
   void initState() {
     super.initState();
-    _searchController = TextEditingController(text: widget.initialQuery);
+    final controller = ref.read(partyListControllerProvider);
+    final initialQuery = widget.initialQuery.isNotEmpty
+        ? widget.initialQuery
+        : controller.query;
+    _searchController = TextEditingController(text: initialQuery);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final controller = ref.read(partyListControllerProvider);
-      widget.initialQuery.isEmpty
-          ? controller.load()
-          : controller.setQuery(widget.initialQuery);
+      if (widget.initialQuery.isNotEmpty) {
+        controller.setQuery(widget.initialQuery);
+      } else if (!controller.initialized) {
+        controller.load();
+      }
     });
   }
 
@@ -82,7 +87,7 @@ class _PartyListScreenState extends ConsumerState<PartyListScreen> {
   Widget build(BuildContext context) {
     final controller = ref.watch(partyListControllerProvider);
     return DesktopShell(
-      selectedIndex: 0,
+      selectedIndex: 1,
       title: 'Party Master',
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -102,7 +107,7 @@ class _PartyListScreenState extends ConsumerState<PartyListScreen> {
                       key: const Key('add-party-action'),
                       label: 'Add Party',
                       icon: Icons.add,
-                      onPressed: () => context.go('/parties/new'),
+                      onPressed: () => context.push('/parties/new'),
                     ),
                   ],
                 ),
@@ -201,41 +206,55 @@ class _PartyListScreenState extends ConsumerState<PartyListScreen> {
                 _searchController.clear();
                 ref.read(partyListControllerProvider).setQuery('');
               }
-            : () => context.go('/parties/new'),
+            : () => context.push('/parties/new'),
       );
     }
     return Column(
       children: [
         const _MasterListHeader(),
         Expanded(
-          child: ListView.builder(
+          child: KeyedSubtree(
             key: const Key('party-list'),
-            itemCount: controller.parties.length,
-            itemBuilder: (context, index) {
-              final party = controller.parties[index];
-              final details = party.details;
-              return SpeedyMasterRecordRow(
-                key: ValueKey('party-row-${party.id}'),
-                moreMenuKey: ValueKey('party-more-${party.id}'),
-                title: details.partyName,
-                metadata:
-                    [
-                          details.contactPersonName,
-                          details.mobileNumber,
-                          details.billingCity,
-                          details.gstin == null
-                              ? null
-                              : 'GSTIN ${details.gstin}',
-                        ]
-                        .whereType<String>()
-                        .where((value) => value.isNotEmpty)
-                        .toList(),
-                isActive: party.isActive,
-                onView: () => context.go('/parties/${party.id}'),
-                onEdit: () => context.go('/parties/${party.id}/edit'),
-                onToggleActive: () => _changeActiveState(party),
-              );
-            },
+            child: ListView.builder(
+              key: const PageStorageKey('party-list-scroll'),
+              itemCount: controller.parties.length,
+              itemBuilder: (context, index) {
+                final party = controller.parties[index];
+                final details = party.details;
+                return SpeedyMasterRecordRow(
+                  key: ValueKey('party-row-${party.id}'),
+                  moreMenuKey: ValueKey('party-more-${party.id}'),
+                  title: details.partyName,
+                  metadata:
+                      [
+                            details.contactPersonName,
+                            details.mobileNumber,
+                            details.billingCity,
+                            details.gstin == null
+                                ? null
+                                : 'GSTIN ${details.gstin}',
+                          ]
+                          .whereType<String>()
+                          .where((value) => value.isNotEmpty)
+                          .toList(),
+                  wideColumns: [
+                    SpeedyMasterRecordColumn(
+                      value: details.mobileNumber,
+                      width: 116,
+                    ),
+                    SpeedyMasterRecordColumn(
+                      value: details.billingCity,
+                      width: 116,
+                    ),
+                    SpeedyMasterRecordColumn(value: details.gstin, width: 154),
+                  ],
+                  isActive: party.isActive,
+                  onView: () => context.push('/parties/${party.id}'),
+                  onEdit: () => context.push('/parties/${party.id}/edit'),
+                  onToggleActive: () => _changeActiveState(party),
+                );
+              },
+            ),
           ),
         ),
       ],
@@ -253,17 +272,44 @@ class _MasterListHeader extends StatelessWidget {
   const _MasterListHeader();
 
   @override
-  Widget build(BuildContext context) => Container(
-    height: 36,
-    padding: const EdgeInsets.symmetric(horizontal: SpeedySpacing.md),
-    color: Theme.of(context).colorScheme.surfaceContainerLow,
-    child: Row(
-      children: [
-        Expanded(
-          child: Text('PARTY', style: Theme.of(context).textTheme.labelSmall),
-        ),
-        Text('STATUS / ACTIONS', style: Theme.of(context).textTheme.labelSmall),
-      ],
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => Container(
+      height: 36,
+      padding: const EdgeInsets.symmetric(horizontal: SpeedySpacing.md),
+      color: Theme.of(context).colorScheme.surfaceContainerLow,
+      child: Row(
+        children: [
+          Expanded(
+            child: Text('PARTY', style: Theme.of(context).textTheme.labelSmall),
+          ),
+          if (constraints.maxWidth >= 820) ...[
+            const _HeaderCell(label: 'MOBILE', width: 116),
+            const _HeaderCell(label: 'CITY', width: 116),
+            const _HeaderCell(label: 'GSTIN', width: 154),
+          ],
+          const SizedBox(width: SpeedySpacing.md),
+          Text(
+            'STATUS / ACTIONS',
+            style: Theme.of(context).textTheme.labelSmall,
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _HeaderCell extends StatelessWidget {
+  const _HeaderCell({required this.label, required this.width});
+
+  final String label;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: SpeedySpacing.md),
+    child: SizedBox(
+      width: width,
+      child: Text(label, style: Theme.of(context).textTheme.labelSmall),
     ),
   );
 }

@@ -70,6 +70,10 @@ class _QualityMasterScreenState extends ConsumerState<QualityMasterScreen> {
     final saved = await showQualityEditorDialog(context, quality: quality);
     if (saved && mounted) {
       setState(_reload);
+      showSpeedySnackBar(
+        context,
+        quality == null ? 'Quality added.' : 'Quality changes saved.',
+      );
     }
   }
 

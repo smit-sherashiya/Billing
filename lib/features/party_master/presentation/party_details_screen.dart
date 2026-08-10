@@ -64,7 +64,7 @@ class _PartyDetailsScreenState extends ConsumerState<PartyDetailsScreen> {
 
   @override
   Widget build(BuildContext context) => DesktopShell(
-    selectedIndex: 0,
+    selectedIndex: 1,
     title: 'Party Details',
     child: FutureBuilder<Party?>(
       future: _party,
@@ -101,14 +101,14 @@ class _PartyDetailsScreenState extends ConsumerState<PartyDetailsScreen> {
                   key: const Key('edit-party-action'),
                   label: 'Edit Party',
                   icon: Icons.edit_outlined,
-                  onPressed: () => context.go('/parties/${party.id}/edit'),
+                  onPressed: () => context.push('/parties/${party.id}/edit'),
                 ),
                 SpeedyButton.secondary(
                   key: const Key('create-challan-action'),
                   label: 'Create Challan',
                   icon: Icons.add,
                   onPressed: party.isActive
-                      ? () => context.go('/parties/${party.id}/challans/new')
+                      ? () => context.push('/parties/${party.id}/challans/new')
                       : null,
                 ),
               ],

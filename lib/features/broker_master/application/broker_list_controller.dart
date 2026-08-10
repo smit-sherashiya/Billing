@@ -13,6 +13,7 @@ class BrokerListController extends ChangeNotifier {
   ActiveStatusFilter status = ActiveStatusFilter.active;
   String query = '';
   bool loading = false;
+  bool initialized = false;
   String? errorMessage;
 
   Future<void> load() async {
@@ -25,6 +26,7 @@ class BrokerListController extends ChangeNotifier {
       errorMessage = 'Brokers could not be loaded from local storage.';
     } finally {
       loading = false;
+      initialized = true;
       notifyListeners();
     }
   }

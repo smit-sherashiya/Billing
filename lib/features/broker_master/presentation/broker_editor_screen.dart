@@ -107,7 +107,17 @@ class _BrokerEditorScreenState extends ConsumerState<BrokerEditorScreen> {
           ? await repository.update(widget.brokerId!, form.details)
           : await repository.add(form.details);
       form.markSaved();
-      if (mounted) context.go('/brokers/${saved.id}');
+      if (mounted) {
+        showSpeedySnackBar(
+          context,
+          _isEditing ? 'Broker changes saved.' : 'Broker added.',
+        );
+        if (_isEditing && context.canPop()) {
+          context.pop(saved.id);
+        } else {
+          context.pushReplacement('/brokers/${saved.id}');
+        }
+      }
     } on Object {
       if (mounted) {
         setState(() {
@@ -172,7 +182,13 @@ class _BrokerEditorScreenState extends ConsumerState<BrokerEditorScreen> {
     }
     _form?.markSaved();
     if (mounted) {
-      context.go(_existing == null ? '/brokers' : '/brokers/${_existing!.id}');
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go(
+          _existing == null ? '/brokers' : '/brokers/${_existing!.id}',
+        );
+      }
     }
   }
 
