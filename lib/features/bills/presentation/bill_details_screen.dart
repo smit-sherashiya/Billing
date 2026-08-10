@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../app/providers.dart';
+import '../../../core/services/document_pdf_storage_service.dart';
 import '../../../shared/presentation/desktop_shell.dart';
 import '../../../shared/presentation/design_system/design_system.dart';
 import '../domain/bill.dart';
@@ -21,8 +22,53 @@ class BillDetailsScreen extends ConsumerStatefulWidget {
   ConsumerState<BillDetailsScreen> createState() => _BillDetailsScreenState();
 }
 
+class _BillDocumentOutputGroup extends StatelessWidget {
+  const _BillDocumentOutputGroup({
+    required this.onOpen,
+    required this.onOpenFolder,
+    required this.onPrint,
+  });
+
+  final VoidCallback? onOpen;
+  final VoidCallback? onOpenFolder;
+  final VoidCallback? onPrint;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    key: const Key('bill-document-output-actions'),
+    decoration: BoxDecoration(
+      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+      borderRadius: BorderRadius.circular(SpeedyRadii.control),
+    ),
+    child: Wrap(
+      spacing: 0,
+      children: [
+        TextButton.icon(
+          onPressed: onOpen,
+          icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+          label: const Text('Open PDF'),
+        ),
+        TextButton.icon(
+          onPressed: onOpenFolder,
+          icon: const Icon(Icons.folder_open_outlined, size: 18),
+          label: const Text('Open Folder'),
+        ),
+        TextButton.icon(
+          onPressed: onPrint,
+          icon: const Icon(Icons.print_outlined, size: 18),
+          label: const Text('Print'),
+        ),
+      ],
+    ),
+  );
+}
+
 class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
   late Future<Bill?> _bill;
+  late Future<List<BillRevision>> _revisions;
+  String? _canonicalPdfPath;
+  bool _canonicalPdfExists = false;
+  bool _working = false;
 
   @override
   void initState() {
@@ -31,25 +77,59 @@ class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
   }
 
   void _reload() {
-    _bill = ref.read(billRepositoryProvider).getById(widget.billId);
+    _bill = _loadBill();
+    _revisions = ref.read(billRepositoryProvider).listRevisions(widget.billId);
+  }
+
+  Future<Bill?> _loadBill() async {
+    final bill = await ref.read(billRepositoryProvider).getById(widget.billId);
+    if (bill == null || bill.isDraft) {
+      _canonicalPdfPath = null;
+      _canonicalPdfExists = false;
+      return bill;
+    }
+    final storage = ref.read(documentPdfStorageServiceProvider);
+    final path = await storage.latestFilePath(
+      kind: PdfDocumentKind.bill,
+      financialYear: bill.financialYear,
+      documentNumber: bill.documentNumber,
+    );
+    _canonicalPdfPath = path;
+    _canonicalPdfExists =
+        bill.currentPdfPath != null && File(path).existsSync();
+    return bill;
   }
 
   Future<void> _regenerate() async {
-    final outcome = await ref
-        .read(billApplicationServiceProvider)
-        .regeneratePdf(widget.billId);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          outcome.pdfGenerated
-              ? 'Bill PDF regenerated.'
-              : 'Bill remains saved, but PDF generation failed: '
-                    '${outcome.pdfError}',
+    setState(() => _working = true);
+    try {
+      final outcome = await ref
+          .read(billApplicationServiceProvider)
+          .regeneratePdf(widget.billId);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            outcome.pdfGenerated
+                ? 'Bill PDF regenerated.'
+                : 'Bill remains saved, but PDF generation failed: '
+                      '${outcome.pdfError}',
+          ),
         ),
-      ),
-    );
-    setState(_reload);
+      );
+    } on Object catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Bill PDF regeneration failed: $error')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _working = false;
+          _reload();
+        });
+      }
+    }
   }
 
   Future<void> _print(Bill bill) async {
@@ -63,17 +143,57 @@ class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
       ).showSnackBar(SnackBar(content: Text(taxErrors.values.join(' '))));
       return;
     }
-    final path = bill.currentPdfPath;
-    if (path == null || !await File(path).exists()) {
+    final path = _canonicalPdfPath;
+    if (path == null || !File(path).existsSync()) {
       if (!mounted) return;
+      setState(() => _canonicalPdfExists = false);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Regenerate the Bill PDF before printing.'),
+          content: Text(
+            'PDF missing. Regenerate the Bill PDF before printing.',
+          ),
         ),
       );
       return;
     }
     await ref.read(billPrintServiceProvider).printPdf(bill, path);
+  }
+
+  Future<void> _openPdf() async {
+    final path = _canonicalPdfPath;
+    if (path == null || !File(path).existsSync()) {
+      if (!mounted) return;
+      setState(() => _canonicalPdfExists = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('PDF missing. Regenerate the Bill PDF.')),
+      );
+      return;
+    }
+    try {
+      await ref.read(documentPdfStorageServiceProvider).openPdf(path);
+    } on Object catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not open the Bill PDF: $error')),
+      );
+    }
+  }
+
+  Future<void> _openFolder(Bill bill) async {
+    try {
+      await ref
+          .read(documentPdfStorageServiceProvider)
+          .openDocumentFolder(
+            kind: PdfDocumentKind.bill,
+            financialYear: bill.financialYear,
+            documentNumber: bill.documentNumber,
+          );
+    } on Object catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not open the Bills folder: $error')),
+      );
+    }
   }
 
   Future<void> _cancel(Bill bill) async {
@@ -113,7 +233,7 @@ class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     return DesktopShell(
-      selectedIndex: 1,
+      selectedIndex: 0,
       title: 'Bill Details',
       child: FutureBuilder<Bill?>(
         future: _bill,
@@ -139,72 +259,79 @@ class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
 
   Widget _content(BuildContext context, Bill bill) {
     final calculation = bill.calculation;
-    final hasCurrentPdf = bill.currentPdfPath != null;
+    final hasCurrentPdf = _canonicalPdfExists;
     final taxErrors = const BillValidationService().validatePersistedTaxPolicy(
       bill,
     );
     final taxSupported = taxErrors.isEmpty;
-    return SingleChildScrollView(
-      child: SpeedyResponsiveContainer(
-        maxWidth: SpeedyLayout.contentWidth,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SpeedyPageHeader(
-              title: 'Bill ${bill.documentNumber}',
-              subtitle:
-                  'FY ${bill.financialYear} \u00b7 ${bill.party.partyName}',
-              actions: [_statusChip(bill)],
-            ),
-            const SizedBox(height: SpeedySpacing.md),
-            _actions(context, bill, hasCurrentPdf, taxSupported),
-            if (!bill.isDraft && !hasCurrentPdf) ...[
+    return DesktopBreadcrumbOverride(
+      segments: ['Transactions', 'Bill ${bill.documentNumber}'],
+      child: SingleChildScrollView(
+        child: SpeedyResponsiveContainer(
+          maxWidth: SpeedyLayout.contentWidth,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SpeedyPageHeader(
+                title: 'Bill ${bill.documentNumber}',
+                subtitle:
+                    'FY ${bill.financialYear} \u00b7 ${bill.party.partyName}',
+                actions: [_statusChip(bill)],
+              ),
               const SizedBox(height: SpeedySpacing.md),
-              const SpeedyInlineFeedback(
-                title: 'PDF unavailable for the current revision.',
-                message: 'Printing stays disabled until Retry PDF succeeds.',
-                tone: SpeedyFeedbackTone.error,
-              ),
-            ],
-            if (!taxSupported) ...[
+              _actions(context, bill, hasCurrentPdf, taxSupported),
+              if (!bill.isDraft && !hasCurrentPdf) ...[
+                const SizedBox(height: SpeedySpacing.md),
+                SpeedyInlineFeedback(
+                  key: const Key('bill-pdf-unavailable'),
+                  title: 'PDF unavailable for the current revision.',
+                  message:
+                      'Open and print actions remain unavailable until regeneration succeeds.',
+                  tone: SpeedyFeedbackTone.error,
+                  actionLabel: 'Regenerate',
+                  onAction: _working ? null : _regenerate,
+                ),
+              ],
+              if (!taxSupported) ...[
+                const SizedBox(height: SpeedySpacing.md),
+                SpeedyInlineFeedback(
+                  title: 'Unsupported tax data',
+                  message: taxErrors.values.join(' '),
+                  tone: SpeedyFeedbackTone.error,
+                ),
+              ],
+              const SizedBox(height: SpeedySpacing.lg),
+              _overview(context, bill),
               const SizedBox(height: SpeedySpacing.md),
-              SpeedyInlineFeedback(
-                title: 'Unsupported tax data',
-                message: taxErrors.values.join(' '),
-                tone: SpeedyFeedbackTone.error,
+              SurfacePanel(
+                child: _BillValue(
+                  label: 'Bill Remark',
+                  value: bill.remark?.trim().isNotEmpty == true
+                      ? bill.remark!
+                      : '\u2014',
+                ),
               ),
+              if (bill.cancellationReason case final reason?) ...[
+                const SizedBox(height: SpeedySpacing.md),
+                SpeedyInlineFeedback(
+                  title: 'Cancellation reason',
+                  message: reason,
+                  tone: SpeedyFeedbackTone.error,
+                ),
+              ],
+              const SizedBox(height: SpeedySpacing.lg),
+              if (taxSupported && calculation != null)
+                _calculationSummary(context, bill, calculation)
+              else if (bill.isDraft)
+                const SpeedyInlineFeedback(
+                  title: 'Calculation pending',
+                  message: 'Enter a Rate and finalise the Bill to save totals.',
+                  tone: SpeedyFeedbackTone.info,
+                ),
+              const SizedBox(height: SpeedySpacing.lg),
+              _revisionTimeline(bill),
             ],
-            const SizedBox(height: SpeedySpacing.lg),
-            _overview(context, bill),
-            const SizedBox(height: SpeedySpacing.md),
-            SurfacePanel(
-              child: _BillValue(
-                label: 'Bill Remark',
-                value: bill.remark?.trim().isNotEmpty == true
-                    ? bill.remark!
-                    : '\u2014',
-              ),
-            ),
-            if (bill.cancellationReason case final reason?) ...[
-              const SizedBox(height: SpeedySpacing.md),
-              SpeedyInlineFeedback(
-                title: 'Cancellation reason',
-                message: reason,
-                tone: SpeedyFeedbackTone.error,
-              ),
-            ],
-            const SizedBox(height: SpeedySpacing.lg),
-            if (taxSupported && calculation != null)
-              _calculationSummary(context, bill, calculation)
-            else if (bill.isDraft)
-              const SpeedyInlineFeedback(
-                title: 'Calculation pending',
-                message: 'Enter a Rate and finalise the Bill to save totals.',
-                tone: SpeedyFeedbackTone.info,
-              ),
-            const SizedBox(height: SpeedySpacing.lg),
-            _revisionTimeline(bill),
-          ],
+          ),
         ),
       ),
     );
@@ -222,28 +349,28 @@ class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
       children: [
         if (bill.canEdit)
           FilledButton.icon(
-            onPressed: () => context.go('/bills/${bill.id}/edit'),
+            onPressed: () => context.push('/bills/${bill.id}/edit'),
             icon: const Icon(Icons.edit_outlined),
             label: Text(bill.isDraft ? 'Resume Draft' : 'Edit Bill'),
           ),
         OutlinedButton.icon(
-          onPressed: () => context.go('/challans/${bill.challanId}'),
+          key: const Key('bill-view-challan-action'),
+          onPressed: () =>
+              context.pushReplacement('/challans/${bill.challanId}'),
           icon: const Icon(Icons.local_shipping_outlined),
           label: const Text('View Challan'),
         ),
-        if (!bill.isDraft)
-          OutlinedButton.icon(
-            onPressed: !hasCurrentPdf || !taxSupported
-                ? null
-                : () => _print(bill),
-            icon: const Icon(Icons.print_outlined),
-            label: const Text('Print'),
+        if (!bill.isDraft && hasCurrentPdf)
+          _BillDocumentOutputGroup(
+            onOpen: _working ? null : _openPdf,
+            onOpenFolder: _working ? null : () => _openFolder(bill),
+            onPrint: _working || !taxSupported ? null : () => _print(bill),
           ),
-        if (!bill.isDraft)
-          OutlinedButton.icon(
-            onPressed: taxSupported ? _regenerate : null,
-            icon: const Icon(Icons.refresh_outlined),
-            label: Text(hasCurrentPdf ? 'Regenerate PDF' : 'Retry PDF'),
+        if (!bill.isDraft && hasCurrentPdf)
+          TextButton.icon(
+            onPressed: !_working && taxSupported ? _regenerate : null,
+            icon: const Icon(Icons.refresh_outlined, size: 18),
+            label: const Text('Regenerate PDF'),
           ),
         if (bill.canCancel)
           TextButton.icon(
@@ -378,7 +505,7 @@ class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
       title: 'Bill revision timeline',
       subtitle: 'Saved current-document events. Full history follows in B8.',
       child: FutureBuilder<List<BillRevision>>(
-        future: ref.read(billRepositoryProvider).listRevisions(bill.id),
+        future: _revisions,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
             return const SpeedyLoadingState(

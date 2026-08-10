@@ -129,14 +129,8 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
           financialYear: bill.financialYear,
           documentNumber: bill.documentNumber,
         );
-    final recorded = bill.currentPdfPath;
-    if (recorded != null && File(recorded).existsSync()) {
-      _latestPdfPath = File(canonical).existsSync() ? canonical : recorded;
-      _pdfFailed = false;
-      return;
-    }
     _latestPdfPath = canonical;
-    _pdfFailed = true;
+    _pdfFailed = bill.currentPdfPath == null || !File(canonical).existsSync();
   }
 
   BillDraft? _draft() {
@@ -339,6 +333,16 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
     final bill = _bill;
     final path = _latestPdfPath;
     if (!_canPrint || bill == null || path == null) return;
+    if (!File(path).existsSync()) {
+      if (!mounted) return;
+      setState(() => _pdfFailed = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('PDF missing. Use Retry PDF before printing.'),
+        ),
+      );
+      return;
+    }
     setState(() => _printing = true);
     try {
       await ref.read(billPrintServiceProvider).printPdf(bill, path);
@@ -350,6 +354,39 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
       }
     } finally {
       if (mounted) setState(() => _printing = false);
+    }
+  }
+
+  Future<void> _openPdf() async {
+    final path = _latestPdfPath;
+    if (_pdfFailed || path == null || !File(path).existsSync()) {
+      if (!mounted) return;
+      setState(() => _pdfFailed = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('PDF missing. Use Retry PDF.')),
+      );
+      return;
+    }
+    try {
+      await ref.read(documentPdfStorageServiceProvider).openPdf(path);
+    } on Object catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Bill PDF could not be opened: $error')),
+      );
+    }
+  }
+
+  Future<void> _openFolder() async {
+    final path = _latestPdfPath;
+    if (path == null) return;
+    try {
+      await ref.read(documentPdfStorageServiceProvider).openFolder(path);
+    } on Object catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('PDF folder could not be opened: $error')),
+      );
     }
   }
 
@@ -377,11 +414,12 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
   Future<bool> _confirmNavigation() async {
     if (!_dirty) return true;
     final decision = await promptUnsavedChanges(context);
-    return switch (decision) {
-      UnsavedChangesDecision.save => await _save(),
-      UnsavedChangesDecision.discard => true,
-      UnsavedChangesDecision.stay => false,
-    };
+    if (decision == UnsavedChangesDecision.save) return _save();
+    if (decision == UnsavedChangesDecision.discard) {
+      if (mounted) setState(() => _dirty = false);
+      return true;
+    }
+    return false;
   }
 
   @override
@@ -390,14 +428,20 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
       canPop: !_dirty,
       onPopInvokedWithResult: (didPop, result) async {
         if (!didPop && await _confirmNavigation() && context.mounted) {
-          final bill = _bill;
-          context.go(
-            bill == null ? '/transactions' : '/transactions/${bill.challanId}',
-          );
+          if (context.canPop()) {
+            context.pop();
+          } else {
+            final bill = _bill;
+            context.go(
+              bill == null
+                  ? '/transactions'
+                  : '/transactions/${bill.challanId}',
+            );
+          }
         }
       },
       child: DesktopShell(
-        selectedIndex: 1,
+        selectedIndex: 0,
         title: _bill?.status == BillStatus.finalised ? 'Bill' : 'Bill Draft',
         onBeforeNavigate: _confirmNavigation,
         child: _loading
@@ -499,161 +543,180 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
         taxPolicyError = taxErrors.values.join(' ');
       }
     }
-    return Column(
+    final content = Column(
       children: [
         Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(28),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1080),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SpeedyPageHeader(
-                      title: 'Bill ${bill.documentNumber}',
-                      subtitle:
-                          'FY ${bill.financialYear} \u00b7 ${bill.party.partyName}',
-                      actions: [
-                        _statusChip(bill),
-                        DocumentEditFab(
-                          editing: _editing,
-                          onPressed: _saving ? null : _editOrDone,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
-                    _section(
-                      context,
-                      'Linked Challan',
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 12,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(28, 28, 28, 96),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1080),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _readOnly('Financial Year', bill.financialYear),
-                          _readOnly('Bill No.', '${bill.documentNumber}'),
-                          _readOnly('Challan No.', '${bill.documentNumber}'),
-                          _readOnly('Party', bill.party.partyName, width: 300),
-                          _readOnly(
-                            'Broker',
-                            bill.broker.brokerName ?? 'Direct / No Broker',
-                            width: 300,
+                          SpeedyPageHeader(
+                            title: 'Bill ${bill.documentNumber}',
+                            subtitle:
+                                'FY ${bill.financialYear} \u00b7 ${bill.party.partyName}',
+                            actions: [_statusChip(bill)],
                           ),
-                          _readOnly(
-                            'Quality',
-                            bill.quality.qualityName,
-                            width: 300,
+                          const SizedBox(height: 20),
+                          _section(
+                            context,
+                            'Linked Challan',
+                            Wrap(
+                              spacing: 12,
+                              runSpacing: 12,
+                              children: [
+                                _readOnly('Financial Year', bill.financialYear),
+                                _readOnly('Bill No.', '${bill.documentNumber}'),
+                                _readOnly(
+                                  'Challan No.',
+                                  '${bill.documentNumber}',
+                                ),
+                                _readOnly(
+                                  'Party',
+                                  bill.party.partyName,
+                                  width: 300,
+                                ),
+                                _readOnly(
+                                  'Broker',
+                                  bill.broker.brokerName ??
+                                      'Direct / No Broker',
+                                  width: 300,
+                                ),
+                                _readOnly(
+                                  'Quality',
+                                  bill.quality.qualityName,
+                                  width: 300,
+                                ),
+                                _readOnly('Total Taka', '${bill.totalTaka}'),
+                                _readOnly(
+                                  'Total Metres',
+                                  bill.totalMetresFormatted,
+                                ),
+                              ],
+                            ),
                           ),
-                          _readOnly('Total Taka', '${bill.totalTaka}'),
-                          _readOnly('Total Metres', bill.totalMetresFormatted),
+                          const SizedBox(height: 16),
+                          _section(
+                            context,
+                            'Bill inputs',
+                            LayoutBuilder(
+                              builder: (context, constraints) {
+                                final width = constraints.maxWidth < 760
+                                    ? constraints.maxWidth
+                                    : (constraints.maxWidth - 24) / 3;
+                                return Wrap(
+                                  spacing: 12,
+                                  runSpacing: 14,
+                                  children: [
+                                    _dateField(
+                                      'Bill Date',
+                                      _billDate,
+                                      () => _pickDate(billDate: true),
+                                      width,
+                                    ),
+                                    _dateField(
+                                      'Supply Date',
+                                      _supplyDate,
+                                      () => _pickDate(billDate: false),
+                                      width,
+                                    ),
+                                    SizedBox(
+                                      width: width,
+                                      child: TextField(
+                                        controller: _dueDays,
+                                        enabled: _editing,
+                                        keyboardType: TextInputType.number,
+                                        decoration: InputDecoration(
+                                          labelText: 'Due Days',
+                                          helperText: '0–3650 days',
+                                          errorText: _errors['dueDays'],
+                                        ),
+                                      ),
+                                    ),
+                                    SizedBox(
+                                      width: width,
+                                      child: _derivedDueDate(
+                                        draft?.dueDate ?? bill.dueDate,
+                                      ),
+                                    ),
+                                    SizedBox(
+                                      width: width,
+                                      child: TextField(
+                                        controller: _rate,
+                                        enabled: _editing,
+                                        decoration: InputDecoration(
+                                          labelText: 'Rate per metre',
+                                          prefixText: 'Rs. ',
+                                          errorText: _errors['rate'],
+                                        ),
+                                      ),
+                                    ),
+                                    _readOnly(
+                                      'Place of Supply state',
+                                      _placeState.text,
+                                      width: width,
+                                    ),
+                                    _readOnly(
+                                      'Place of Supply state code',
+                                      _placeStateCode.text,
+                                      width: width,
+                                    ),
+                                    SizedBox(
+                                      width: constraints.maxWidth,
+                                      child: TextField(
+                                        key: const Key('bill-remark-field'),
+                                        controller: _remark,
+                                        enabled: _editing,
+                                        maxLength: BillValidationService
+                                            .maximumRemarkLength,
+                                        maxLines: 4,
+                                        decoration: InputDecoration(
+                                          labelText: 'Bill Remark (optional)',
+                                          hintText: 'Add a Bill-specific note',
+                                          alignLabelWithHint: true,
+                                          errorText: _errors['remark'],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              },
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          _calculationCard(
+                            context,
+                            bill,
+                            calculation,
+                            taxPolicyError: taxPolicyError,
+                          ),
+                          if (bill.status == BillStatus.finalised &&
+                              _taxSupported &&
+                              _latestPdfPath != null) ...[
+                            const SizedBox(height: 18),
+                            _pdfPathPanel(context),
+                          ],
                         ],
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    _section(
-                      context,
-                      'Bill inputs',
-                      LayoutBuilder(
-                        builder: (context, constraints) {
-                          final width = constraints.maxWidth < 760
-                              ? constraints.maxWidth
-                              : (constraints.maxWidth - 24) / 3;
-                          return Wrap(
-                            spacing: 12,
-                            runSpacing: 14,
-                            children: [
-                              _dateField(
-                                'Bill Date',
-                                _billDate,
-                                () => _pickDate(billDate: true),
-                                width,
-                              ),
-                              _dateField(
-                                'Supply Date',
-                                _supplyDate,
-                                () => _pickDate(billDate: false),
-                                width,
-                              ),
-                              SizedBox(
-                                width: width,
-                                child: TextField(
-                                  controller: _dueDays,
-                                  enabled: _editing,
-                                  keyboardType: TextInputType.number,
-                                  decoration: InputDecoration(
-                                    labelText: 'Due Days',
-                                    helperText: '0–3650 days',
-                                    errorText: _errors['dueDays'],
-                                  ),
-                                ),
-                              ),
-                              SizedBox(
-                                width: width,
-                                child: _derivedDueDate(
-                                  draft?.dueDate ?? bill.dueDate,
-                                ),
-                              ),
-                              SizedBox(
-                                width: width,
-                                child: TextField(
-                                  controller: _rate,
-                                  enabled: _editing,
-                                  decoration: InputDecoration(
-                                    labelText: 'Rate per metre',
-                                    prefixText: 'Rs. ',
-                                    errorText: _errors['rate'],
-                                  ),
-                                ),
-                              ),
-                              _readOnly(
-                                'Place of Supply state',
-                                _placeState.text,
-                                width: width,
-                              ),
-                              _readOnly(
-                                'Place of Supply state code',
-                                _placeStateCode.text,
-                                width: width,
-                              ),
-                              SizedBox(
-                                width: constraints.maxWidth,
-                                child: TextField(
-                                  key: const Key('bill-remark-field'),
-                                  controller: _remark,
-                                  enabled: _editing,
-                                  maxLength:
-                                      BillValidationService.maximumRemarkLength,
-                                  maxLines: 4,
-                                  decoration: InputDecoration(
-                                    labelText: 'Bill Remark (optional)',
-                                    hintText: 'Add a Bill-specific note',
-                                    alignLabelWithHint: true,
-                                    errorText: _errors['remark'],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    _calculationCard(
-                      context,
-                      bill,
-                      calculation,
-                      taxPolicyError: taxPolicyError,
-                    ),
-                    if (bill.status == BillStatus.finalised &&
-                        _taxSupported &&
-                        _latestPdfPath != null) ...[
-                      const SizedBox(height: 18),
-                      _pdfPathPanel(context),
-                    ],
-                  ],
+                  ),
                 ),
               ),
-            ),
+              Positioned(
+                right: SpeedySpacing.lg,
+                bottom: SpeedySpacing.md,
+                child: DocumentEditFab(
+                  editing: _editing,
+                  onPressed: _saving ? null : _editOrDone,
+                ),
+              ),
+            ],
           ),
         ),
         DocumentActionBar(
@@ -670,6 +733,10 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
           printing: _printing,
         ),
       ],
+    );
+    return DesktopBreadcrumbOverride(
+      segments: ['Transactions', 'Bill ${bill.documentNumber}', 'Edit'],
+      child: content,
     );
   }
 
@@ -764,26 +831,15 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
             ),
             if (!_pdfFailed)
               TextButton.icon(
-                onPressed: () async {
-                  try {
-                    await ref
-                        .read(documentPdfStorageServiceProvider)
-                        .openFolder(_latestPdfPath!);
-                  } on Object catch (error) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            'PDF folder could not be opened: $error',
-                          ),
-                        ),
-                      );
-                    }
-                  }
-                },
-                icon: const Icon(Icons.folder_open_outlined),
-                label: const Text('Open Folder'),
+                onPressed: _openPdf,
+                icon: const Icon(Icons.picture_as_pdf_outlined),
+                label: const Text('Open PDF'),
               ),
+            TextButton.icon(
+              onPressed: _openFolder,
+              icon: const Icon(Icons.folder_open_outlined),
+              label: const Text('Open Folder'),
+            ),
           ],
         ),
       ),

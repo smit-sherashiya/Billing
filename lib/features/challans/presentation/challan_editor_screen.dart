@@ -177,14 +177,9 @@ class _ChallanEditorScreenState extends ConsumerState<ChallanEditorScreen> {
           financialYear: challan.financialYear,
           documentNumber: challan.documentNumber,
         );
-    final recorded = challan.currentPdfPath;
-    if (recorded != null && File(recorded).existsSync()) {
-      _latestPdfPath = File(canonical).existsSync() ? canonical : recorded;
-      _pdfFailed = false;
-      return;
-    }
     _latestPdfPath = canonical;
-    _pdfFailed = true;
+    _pdfFailed =
+        challan.currentPdfPath == null || !File(canonical).existsSync();
   }
 
   void _addRow({
@@ -214,11 +209,12 @@ class _ChallanEditorScreenState extends ConsumerState<ChallanEditorScreen> {
   Future<bool> _confirmNavigation() async {
     if (!_dirty) return true;
     final decision = await promptUnsavedChanges(context);
-    return switch (decision) {
-      UnsavedChangesDecision.save => await _save(),
-      UnsavedChangesDecision.discard => true,
-      UnsavedChangesDecision.stay => false,
-    };
+    if (decision == UnsavedChangesDecision.save) return _save();
+    if (decision == UnsavedChangesDecision.discard) {
+      if (mounted) setState(() => _dirty = false);
+      return true;
+    }
+    return false;
   }
 
   Future<void> _selectDate() async {
@@ -324,6 +320,7 @@ class _ChallanEditorScreenState extends ConsumerState<ChallanEditorScreen> {
 
   Future<bool> _save() async {
     if (_saving) return false;
+    final wasNewFromParty = _existing == null && widget.partyId != null;
     if (_pdfFailed && !_dirty && _existing != null) {
       return _retryPdf();
     }
@@ -400,6 +397,9 @@ class _ChallanEditorScreenState extends ConsumerState<ChallanEditorScreen> {
           ),
         );
       }
+      if (wasNewFromParty && mounted) {
+        context.replace('/challans/${outcome.challan.id}/edit');
+      }
       return true;
     } on ChallanValidationException catch (error) {
       if (mounted) setState(() => _errors = error.errors);
@@ -465,6 +465,16 @@ class _ChallanEditorScreenState extends ConsumerState<ChallanEditorScreen> {
         _pdfFailed) {
       return;
     }
+    if (!File(path).existsSync()) {
+      if (!mounted) return;
+      setState(() => _pdfFailed = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('PDF missing. Use Retry PDF before printing.'),
+        ),
+      );
+      return;
+    }
     setState(() => _printing = true);
     try {
       await ref.read(challanPrintServiceProvider).printPdf(challan, path);
@@ -476,6 +486,39 @@ class _ChallanEditorScreenState extends ConsumerState<ChallanEditorScreen> {
       }
     } finally {
       if (mounted) setState(() => _printing = false);
+    }
+  }
+
+  Future<void> _openPdf() async {
+    final path = _latestPdfPath;
+    if (_pdfFailed || path == null || !File(path).existsSync()) {
+      if (!mounted) return;
+      setState(() => _pdfFailed = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('PDF missing. Use Retry PDF.')),
+      );
+      return;
+    }
+    try {
+      await ref.read(documentPdfStorageServiceProvider).openPdf(path);
+    } on Object catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Challan PDF could not be opened: $error')),
+      );
+    }
+  }
+
+  Future<void> _openFolder() async {
+    final path = _latestPdfPath;
+    if (path == null) return;
+    try {
+      await ref.read(documentPdfStorageServiceProvider).openFolder(path);
+    } on Object catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('PDF folder could not be opened: $error')),
+      );
     }
   }
 
@@ -496,9 +539,9 @@ class _ChallanEditorScreenState extends ConsumerState<ChallanEditorScreen> {
           await ref.read(billRepositoryProvider).getByChallanId(challan.id);
       if (!mounted) return;
       if (existingBill == null) {
-        context.go('/challans/${challan.id}/bill');
+        context.pushReplacement('/challans/${challan.id}/bill');
       } else {
-        context.go('/bills/${existingBill.id}/edit');
+        context.pushReplacement('/bills/${existingBill.id}/edit');
       }
     } finally {
       if (mounted) setState(() => _openingBill = false);
@@ -524,15 +567,21 @@ class _ChallanEditorScreenState extends ConsumerState<ChallanEditorScreen> {
       onPopInvokedWithResult: (didPop, result) async {
         if (didPop) return;
         if (await _confirmNavigation() && context.mounted) {
-          context.go(
-            _existing != null
-                ? '/challans/${_existing!.id}'
-                : '/parties/${widget.partyId}',
-          );
+          if (context.canPop()) {
+            context.pop();
+          } else {
+            context.go(
+              _existing != null
+                  ? '/challans/${_existing!.id}'
+                  : '/parties/${widget.partyId}',
+            );
+          }
         }
       },
       child: DesktopShell(
-        selectedIndex: null,
+        selectedIndex: widget.partyId != null && widget.challanId == null
+            ? 1
+            : 0,
         title: _existing != null ? 'Challan' : 'Create Challan',
         onBeforeNavigate: _confirmNavigation,
         child: _loading
@@ -591,7 +640,7 @@ class _ChallanEditorScreenState extends ConsumerState<ChallanEditorScreen> {
             .activeProfile!
             .data
             .defaultFinancialYear;
-    return Column(
+    final content = Column(
       children: [
         Expanded(
           child: Stack(
@@ -702,6 +751,12 @@ class _ChallanEditorScreenState extends ConsumerState<ChallanEditorScreen> {
           onTrailingAction: _openBill,
         ),
       ],
+    );
+    final challan = _existing;
+    if (challan == null) return content;
+    return DesktopBreadcrumbOverride(
+      segments: ['Transactions', 'Challan ${challan.documentNumber}', 'Edit'],
+      child: content,
     );
   }
 
@@ -945,26 +1000,15 @@ class _ChallanEditorScreenState extends ConsumerState<ChallanEditorScreen> {
             ),
             if (!_pdfFailed)
               TextButton.icon(
-                onPressed: () async {
-                  try {
-                    await ref
-                        .read(documentPdfStorageServiceProvider)
-                        .openFolder(_latestPdfPath!);
-                  } on Object catch (error) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            'PDF folder could not be opened: $error',
-                          ),
-                        ),
-                      );
-                    }
-                  }
-                },
-                icon: const Icon(Icons.folder_open_outlined),
-                label: const Text('Open Folder'),
+                onPressed: _openPdf,
+                icon: const Icon(Icons.picture_as_pdf_outlined),
+                label: const Text('Open PDF'),
               ),
+            TextButton.icon(
+              onPressed: _openFolder,
+              icon: const Icon(Icons.folder_open_outlined),
+              label: const Text('Open Folder'),
+            ),
           ],
         ),
       ),

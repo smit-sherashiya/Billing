@@ -6,8 +6,10 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../app/providers.dart';
+import '../../../core/services/document_pdf_storage_service.dart';
 import '../../../shared/presentation/desktop_shell.dart';
 import '../../../shared/presentation/design_system/design_system.dart';
+import '../../bills/domain/bill.dart';
 import '../domain/challan.dart';
 import 'challan_summary.dart';
 
@@ -23,7 +25,11 @@ class ChallanDetailsScreen extends ConsumerStatefulWidget {
 
 class _ChallanDetailsScreenState extends ConsumerState<ChallanDetailsScreen> {
   late Future<Challan?> _challan;
+  late Future<List<ChallanRevision>> _revisions;
   bool _working = false;
+  String? _canonicalPdfPath;
+  bool _canonicalPdfExists = false;
+  Bill? _linkedBill;
 
   @override
   void initState() {
@@ -32,50 +38,122 @@ class _ChallanDetailsScreenState extends ConsumerState<ChallanDetailsScreen> {
   }
 
   void _reload() {
-    _challan = ref.read(challanRepositoryProvider).getById(widget.challanId);
+    _challan = _loadChallan();
+    _revisions = ref
+        .read(challanRepositoryProvider)
+        .listRevisions(widget.challanId);
+  }
+
+  Future<Challan?> _loadChallan() async {
+    final challan = await ref
+        .read(challanRepositoryProvider)
+        .getById(widget.challanId);
+    if (challan == null) {
+      _canonicalPdfPath = null;
+      _canonicalPdfExists = false;
+      return null;
+    }
+    _linkedBill = await ref
+        .read(billRepositoryProvider)
+        .getByChallanId(challan.id);
+    final path = await ref
+        .read(documentPdfStorageServiceProvider)
+        .latestFilePath(
+          kind: PdfDocumentKind.challan,
+          financialYear: challan.financialYear,
+          documentNumber: challan.documentNumber,
+        );
+    _canonicalPdfPath = path;
+    _canonicalPdfExists =
+        challan.currentPdfPath != null && File(path).existsSync();
+    return challan;
   }
 
   Future<void> _regenerate() async {
     setState(() => _working = true);
-    final outcome = await ref
-        .read(challanApplicationServiceProvider)
-        .regeneratePdf(widget.challanId);
-    if (!mounted) return;
-    setState(() {
-      _working = false;
-      _reload();
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          outcome.pdfGenerated
-              ? 'Challan PDF regenerated.'
-              : 'PDF generation failed. The saved Challan was not changed.',
+    try {
+      final outcome = await ref
+          .read(challanApplicationServiceProvider)
+          .regeneratePdf(widget.challanId);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            outcome.pdfGenerated
+                ? 'Challan PDF regenerated.'
+                : 'PDF generation failed. The saved Challan was not changed.',
+          ),
         ),
-      ),
-    );
+      );
+    } on Object catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Challan PDF regeneration failed: $error')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _working = false;
+          _reload();
+        });
+      }
+    }
   }
 
   Future<void> _print(Challan challan) async {
-    var current = challan;
-    if (current.currentPdfPath == null ||
-        !await File(current.currentPdfPath!).exists()) {
-      final outcome = await ref
-          .read(challanApplicationServiceProvider)
-          .regeneratePdf(current.id);
-      if (!outcome.pdfGenerated) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('PDF regeneration failed.')),
-          );
-        }
-        return;
-      }
-      current = outcome.challan;
+    final path = _canonicalPdfPath;
+    if (path == null || !File(path).existsSync()) {
+      if (!mounted) return;
+      setState(() => _canonicalPdfExists = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'PDF missing. Regenerate the Challan PDF before printing.',
+          ),
+        ),
+      );
+      return;
     }
-    await ref
-        .read(challanPrintServiceProvider)
-        .printPdf(current, current.currentPdfPath!);
+    await ref.read(challanPrintServiceProvider).printPdf(challan, path);
+  }
+
+  Future<void> _openPdf() async {
+    final path = _canonicalPdfPath;
+    if (path == null || !File(path).existsSync()) {
+      if (!mounted) return;
+      setState(() => _canonicalPdfExists = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('PDF missing. Regenerate the Challan PDF.'),
+        ),
+      );
+      return;
+    }
+    try {
+      await ref.read(documentPdfStorageServiceProvider).openPdf(path);
+    } on Object catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not open the Challan PDF: $error')),
+      );
+    }
+  }
+
+  Future<void> _openFolder(Challan challan) async {
+    try {
+      await ref
+          .read(documentPdfStorageServiceProvider)
+          .openDocumentFolder(
+            kind: PdfDocumentKind.challan,
+            financialYear: challan.financialYear,
+            documentNumber: challan.documentNumber,
+          );
+    } on Object catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not open the Challans folder: $error')),
+      );
+    }
   }
 
   Future<void> _cancel(Challan challan) async {
@@ -127,7 +205,7 @@ class _ChallanDetailsScreenState extends ConsumerState<ChallanDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     return DesktopShell(
-      selectedIndex: null,
+      selectedIndex: 0,
       title: 'Challan Details',
       child: FutureBuilder<Challan?>(
         future: _challan,
@@ -152,129 +230,142 @@ class _ChallanDetailsScreenState extends ConsumerState<ChallanDetailsScreen> {
   }
 
   Widget _content(BuildContext context, Challan challan) {
-    final hasCurrentPdf = challan.currentPdfPath != null;
-    return SingleChildScrollView(
-      child: SpeedyResponsiveContainer(
-        maxWidth: SpeedyLayout.contentWidth,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SpeedyPageHeader(
-              title: 'Challan ${challan.documentNumber}',
-              subtitle: challan.party.partyName,
-              actions: [_statusChip(challan)],
-            ),
-            const SizedBox(height: SpeedySpacing.md),
-            Wrap(
-              spacing: SpeedySpacing.xs,
-              runSpacing: SpeedySpacing.xs,
-              children: [
-                FilledButton.icon(
-                  onPressed: challan.canEdit && !_working
-                      ? () => context.go('/challans/${challan.id}/edit')
-                      : null,
-                  icon: const Icon(Icons.edit_outlined),
-                  label: const Text('Edit'),
-                ),
-                OutlinedButton.icon(
-                  onPressed:
-                      challan.status != ChallanStatus.cancelled &&
-                          hasCurrentPdf &&
-                          !_working
-                      ? () => context.go('/challans/${challan.id}/bill')
-                      : null,
-                  icon: const Icon(Icons.receipt_long_outlined),
-                  label: const Text('Create / Open Bill'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _working || !hasCurrentPdf
-                      ? null
-                      : () => _print(challan),
-                  icon: const Icon(Icons.print_outlined),
-                  label: const Text('Print'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _working ? null : _regenerate,
-                  icon: const Icon(Icons.refresh),
-                  label: Text(hasCurrentPdf ? 'Regenerate PDF' : 'Retry PDF'),
-                ),
-                TextButton.icon(
-                  style: TextButton.styleFrom(
-                    foregroundColor: Theme.of(context).colorScheme.error,
+    final hasCurrentPdf = _canonicalPdfExists;
+    return DesktopBreadcrumbOverride(
+      segments: ['Transactions', 'Challan ${challan.documentNumber}'],
+      child: SingleChildScrollView(
+        child: SpeedyResponsiveContainer(
+          maxWidth: SpeedyLayout.contentWidth,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SpeedyPageHeader(
+                title: 'Challan ${challan.documentNumber}',
+                subtitle: challan.party.partyName,
+                actions: [_statusChip(challan)],
+              ),
+              const SizedBox(height: SpeedySpacing.md),
+              Wrap(
+                spacing: SpeedySpacing.xs,
+                runSpacing: SpeedySpacing.xs,
+                children: [
+                  FilledButton.icon(
+                    onPressed: challan.canEdit && !_working
+                        ? () => context.push('/challans/${challan.id}/edit')
+                        : null,
+                    icon: const Icon(Icons.edit_outlined),
+                    label: const Text('Edit'),
                   ),
-                  onPressed:
-                      challan.status == ChallanStatus.billPending && !_working
-                      ? () => _cancel(challan)
-                      : null,
-                  icon: const Icon(Icons.cancel_outlined),
-                  label: const Text('Cancel'),
+                  OutlinedButton.icon(
+                    key: const Key('challan-linked-bill-action'),
+                    onPressed:
+                        challan.status != ChallanStatus.cancelled &&
+                            hasCurrentPdf &&
+                            !_working
+                        ? () => _linkedBill == null
+                              ? context.push('/challans/${challan.id}/bill')
+                              : context.pushReplacement(
+                                  '/bills/${_linkedBill!.id}',
+                                )
+                        : null,
+                    icon: const Icon(Icons.receipt_long_outlined),
+                    label: Text(
+                      _linkedBill == null ? 'Create Bill' : 'Open Bill',
+                    ),
+                  ),
+                  if (hasCurrentPdf)
+                    _DocumentOutputGroup(
+                      onOpen: _working ? null : _openPdf,
+                      onOpenFolder: _working
+                          ? null
+                          : () => _openFolder(challan),
+                      onPrint: _working ? null : () => _print(challan),
+                    ),
+                  if (hasCurrentPdf)
+                    TextButton.icon(
+                      onPressed: _working ? null : _regenerate,
+                      icon: const Icon(Icons.refresh, size: 18),
+                      label: const Text('Regenerate PDF'),
+                    ),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      foregroundColor: Theme.of(context).colorScheme.error,
+                    ),
+                    onPressed:
+                        challan.status == ChallanStatus.billPending && !_working
+                        ? () => _cancel(challan)
+                        : null,
+                    icon: const Icon(Icons.cancel_outlined),
+                    label: const Text('Cancel'),
+                  ),
+                ],
+              ),
+              if (!hasCurrentPdf) ...[
+                const SizedBox(height: SpeedySpacing.md),
+                SpeedyInlineFeedback(
+                  key: const Key('challan-pdf-unavailable'),
+                  title: 'PDF unavailable for the current revision.',
+                  message:
+                      'Open, print, and Bill actions remain unavailable until regeneration succeeds.',
+                  tone: SpeedyFeedbackTone.error,
+                  actionLabel: 'Regenerate',
+                  onAction: _working ? null : _regenerate,
                 ),
               ],
-            ),
-            if (!hasCurrentPdf) ...[
-              const SizedBox(height: SpeedySpacing.md),
-              const SpeedyInlineFeedback(
-                title: 'PDF unavailable for the current revision.',
-                message:
-                    'Printing and Bill generation stay disabled until Retry PDF succeeds.',
-                tone: SpeedyFeedbackTone.error,
+              const SizedBox(height: SpeedySpacing.lg),
+              ChallanSummary(challan: challan),
+              const SizedBox(height: SpeedySpacing.lg),
+              SpeedySection(
+                title: 'Taka Entries',
+                subtitle:
+                    '${challan.totalTaka} taka \u00b7 ${challan.totalMetresFormatted} metres',
+                child: _takaTable(context, challan),
+              ),
+              const SizedBox(height: SpeedySpacing.lg),
+              SpeedySection(
+                title: 'Revision and Audit Timeline',
+                subtitle: 'Saved document events for this Challan.',
+                child: FutureBuilder<List<ChallanRevision>>(
+                  future: _revisions,
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState != ConnectionState.done) {
+                      return const SpeedyLoadingState(
+                        message: 'Loading revision history\u2026',
+                      );
+                    }
+                    final revisions = snapshot.data ?? const [];
+                    if (revisions.isEmpty) {
+                      return const Text('No revision history is available.');
+                    }
+                    return Column(
+                      children: [
+                        for (
+                          var index = 0;
+                          index < revisions.length;
+                          index++
+                        ) ...[
+                          if (index > 0) const Divider(height: 1),
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.history),
+                            title: Text(
+                              'Revision ${revisions[index].revisionNumber} \u00b7 '
+                              '${_eventLabel(revisions[index].eventType)}',
+                            ),
+                            subtitle: Text(
+                              DateFormat(
+                                'dd MMM yyyy, HH:mm',
+                              ).format(revisions[index].createdAt.toLocal()),
+                            ),
+                          ),
+                        ],
+                      ],
+                    );
+                  },
+                ),
               ),
             ],
-            const SizedBox(height: SpeedySpacing.lg),
-            ChallanSummary(challan: challan),
-            const SizedBox(height: SpeedySpacing.lg),
-            SpeedySection(
-              title: 'Taka Entries',
-              subtitle:
-                  '${challan.totalTaka} taka \u00b7 ${challan.totalMetresFormatted} metres',
-              child: _takaTable(context, challan),
-            ),
-            const SizedBox(height: SpeedySpacing.lg),
-            SpeedySection(
-              title: 'Revision and Audit Timeline',
-              subtitle: 'Saved document events for this Challan.',
-              child: FutureBuilder<List<ChallanRevision>>(
-                future: ref
-                    .read(challanRepositoryProvider)
-                    .listRevisions(challan.id),
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState != ConnectionState.done) {
-                    return const SpeedyLoadingState(
-                      message: 'Loading revision history\u2026',
-                    );
-                  }
-                  final revisions = snapshot.data ?? const [];
-                  if (revisions.isEmpty) {
-                    return const Text('No revision history is available.');
-                  }
-                  return Column(
-                    children: [
-                      for (
-                        var index = 0;
-                        index < revisions.length;
-                        index++
-                      ) ...[
-                        if (index > 0) const Divider(height: 1),
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.history),
-                          title: Text(
-                            'Revision ${revisions[index].revisionNumber} \u00b7 '
-                            '${_eventLabel(revisions[index].eventType)}',
-                          ),
-                          subtitle: Text(
-                            DateFormat(
-                              'dd MMM yyyy, HH:mm',
-                            ).format(revisions[index].createdAt.toLocal()),
-                          ),
-                        ),
-                      ],
-                    ],
-                  );
-                },
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -362,4 +453,45 @@ class _ChallanDetailsScreenState extends ConsumerState<ChallanDetailsScreen> {
     'cancelled' => 'Cancelled',
     _ => event,
   };
+}
+
+class _DocumentOutputGroup extends StatelessWidget {
+  const _DocumentOutputGroup({
+    required this.onOpen,
+    required this.onOpenFolder,
+    required this.onPrint,
+  });
+
+  final VoidCallback? onOpen;
+  final VoidCallback? onOpenFolder;
+  final VoidCallback? onPrint;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    key: const Key('challan-document-output-actions'),
+    decoration: BoxDecoration(
+      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+      borderRadius: BorderRadius.circular(SpeedyRadii.control),
+    ),
+    child: Wrap(
+      spacing: 0,
+      children: [
+        TextButton.icon(
+          onPressed: onOpen,
+          icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+          label: const Text('Open PDF'),
+        ),
+        TextButton.icon(
+          onPressed: onOpenFolder,
+          icon: const Icon(Icons.folder_open_outlined, size: 18),
+          label: const Text('Open Folder'),
+        ),
+        TextButton.icon(
+          onPressed: onPrint,
+          icon: const Icon(Icons.print_outlined, size: 18),
+          label: const Text('Print'),
+        ),
+      ],
+    ),
+  );
 }
