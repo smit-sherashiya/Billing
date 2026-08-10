@@ -14,7 +14,6 @@ ROOT = Path(__file__).resolve().parents[1]
 PDF_DIR = ROOT / "output" / "pdf" / "bills"
 FIXTURES = [
     "bill_reference_same_state.pdf",
-    "bill_interstate_igst.pdf",
     "bill_long_content.pdf",
     "bill_finalised_edited_r003.pdf",
     "bill_linked_challan_updated_r004.pdf",
@@ -51,29 +50,36 @@ def verify(path: Path) -> dict[str, object]:
         required = [
             "TAXINVOICE",
             "JAYTEX",
-            "BillNo:42",
+            "BILLNO.42",
             "ChallanNo:42",
             "DueDays:30",
             "DueDate:31/08/2026",
             "2970.5",
             "26.50",
-            "78718.25",
-            "82654.00",
-            "Round-Off",
+            "78,718.25",
+            "82,654.00",
             "EightyTwoThousandSixHundredFiftyFourOnly",
             "AuthorisedSignatory",
+            "OriginalforBuyer",
+            "DuplicateforSupplier/Trans.",
+            "TriplicateforSupplier",
+            "accounts@jaytex.example",
+            "BankDetails",
+            "TermsandConditions",
         ]
         for label in required:
             if compact(label) not in normalized:
                 raise AssertionError(f"{path.name}: missing {label!r}")
         if "SpeedyBill" in normalized:
             raise AssertionError(f"{path.name}: contains application branding")
-        if "interstate" in path.name:
-            if "IGST" not in normalized or "CGST" in normalized or "SGST" in normalized:
-                raise AssertionError(f"{path.name}: incorrect interstate tax layout")
-        else:
-            if "CGST" not in normalized or "SGST" not in normalized:
-                raise AssertionError(f"{path.name}: missing same-state tax components")
+        if "IGST" in normalized:
+            raise AssertionError(f"{path.name}: contains unsupported IGST")
+        if "CGST" not in normalized or "SGST" not in normalized:
+            raise AssertionError(f"{path.name}: missing same-state tax components")
+        if "Subtotal" in normalized:
+            raise AssertionError(f"{path.name}: contains a Bill subtotal row")
+        if "Pre-RoundTotal" in normalized or "Round-Off" in normalized:
+            raise AssertionError(f"{path.name}: exposes hidden rounding detail")
 
         words = page.extract_words()
         if not words:
@@ -95,7 +101,7 @@ def verify(path: Path) -> dict[str, object]:
             "height": height,
             "words": len(words),
             "text_within_page_bounds": True,
-            "tax_layout": "IGST" if "interstate" in path.name else "CGST_SGST",
+            "tax_layout": "CGST_SGST",
         }
 
 
@@ -111,11 +117,15 @@ def verify_boundary(path: Path) -> dict[str, object]:
     with pdfplumber.open(path) as document:
         page = document.pages[0]
         normalized = compact(page.extract_text())
-        for label in ["TAXINVOICE", "BillNo:42", "ChallanNo:42", "Round-Off"]:
+        for label in ["TAXINVOICE", "BILLNO.42", "ChallanNo:42"]:
             if compact(label) not in normalized:
                 raise AssertionError(f"{path.name}: missing {label!r}")
         if "SpeedyBill" in normalized:
             raise AssertionError(f"{path.name}: contains application branding")
+        if "Subtotal" in normalized:
+            raise AssertionError(f"{path.name}: contains a Bill subtotal row")
+        if "Pre-RoundTotal" in normalized or "Round-Off" in normalized:
+            raise AssertionError(f"{path.name}: exposes hidden rounding detail")
         words = page.extract_words()
         for word in words:
             if (
@@ -140,6 +150,12 @@ def verify_boundary(path: Path) -> dict[str, object]:
 def main() -> None:
     reports = [verify(PDF_DIR / name) for name in FIXTURES]
     reports.extend(verify_boundary(PDF_DIR / name) for name in BOUNDARY_FIXTURES)
+    disabled = PDF_DIR / "bill_copy_labels_disabled.pdf"
+    with pdfplumber.open(disabled) as document:
+        disabled_text = compact(document.pages[0].extract_text())
+        for label in ["OriginalforBuyer", "DuplicateforSupplier/Trans.", "TriplicateforSupplier"]:
+            if label in disabled_text:
+                raise AssertionError(f"{disabled.name}: copy label was not disabled")
     report = PDF_DIR / "verification_report.json"
     report.write_text(json.dumps(reports, indent=2), encoding="utf-8")
     print(f"Verified {len(reports)} Bill fixtures. Report: {report}")

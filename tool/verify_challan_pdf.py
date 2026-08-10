@@ -86,11 +86,15 @@ def verify_fixture(path: Path, taka_count: int) -> dict[str, object]:
 
         required = [
             "DELIVERYCHALLAN",
+            "CHALLANNO.42",
             f"TotalTaka:{taka_count}",
             "TotalMetres:",
             "NODYEINGGUARANTEE",
             "JAYTEX",
-            "Remark:",
+            "REMARK",
+            "Buyer'sSign",
+            "CheckedBy",
+            "AuthoriseSignatory",
         ]
         for label in required:
             if label not in top_compact or label not in bottom_compact:
@@ -107,6 +111,11 @@ def verify_fixture(path: Path, taka_count: int) -> dict[str, object]:
                 raise AssertionError(
                     f"{path.name}: {copy_name} copy does not contain exactly "
                     f"{block_count} displayed block headers"
+                )
+            if compact(copy_text).count("Subtotal") != block_count:
+                raise AssertionError(
+                    f"{path.name}: {copy_name} copy does not contain exactly "
+                    f"{block_count} block subtotals"
                 )
 
         if top_compact != bottom_compact:
