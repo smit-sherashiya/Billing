@@ -75,62 +75,65 @@ class TransactionRevisionHistoryScreen extends ConsumerWidget {
 
   Widget _content(BuildContext context, _TransactionVersions versions) {
     final transaction = versions.transaction;
-    return SingleChildScrollView(
-      child: SpeedyResponsiveContainer(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SpeedyPageHeader(
-              title:
-                  'Revision History · Document '
-                  '${transaction.documentNumber}',
-              subtitle:
-                  'FY ${transaction.financialYear} · '
-                  '${transaction.partyName}',
-              actions: [
-                SpeedyStatusChip(
-                  label: transaction.status.label,
-                  kind: _transactionStatusKind(transaction.status),
-                ),
-              ],
-            ),
-            const SizedBox(height: SpeedySpacing.md),
-            const SpeedyInlineFeedback(
-              title: 'Read-only revision record',
-              message:
-                  'The current version appears first. Select a version to '
-                  'inspect its saved snapshot.',
-              tone: SpeedyFeedbackTone.info,
-            ),
-            const SizedBox(height: SpeedySpacing.lg),
-            _versionSection(
-              context,
-              title: 'Challan versions',
-              documentType: RevisionDocumentType.challan,
-              documentId: transaction.challan.id,
-              currentRevision: transaction.challan.currentRevision,
-              versions: versions.challanVersions
-                  .map(_VersionEntry.fromChallan)
-                  .toList(),
-            ),
-            const SizedBox(height: SpeedySpacing.md),
-            if (transaction.bill case final bill?)
+    return DesktopBreadcrumbOverride(
+      segments: ['History', 'Document ${transaction.documentNumber}'],
+      child: SingleChildScrollView(
+        child: SpeedyResponsiveContainer(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SpeedyPageHeader(
+                title:
+                    'Revision History · Document '
+                    '${transaction.documentNumber}',
+                subtitle:
+                    'FY ${transaction.financialYear} · '
+                    '${transaction.partyName}',
+                actions: [
+                  SpeedyStatusChip(
+                    label: transaction.status.label,
+                    kind: _transactionStatusKind(transaction.status),
+                  ),
+                ],
+              ),
+              const SizedBox(height: SpeedySpacing.md),
+              const SpeedyInlineFeedback(
+                title: 'Read-only revision record',
+                message:
+                    'The current version appears first. Select a version to '
+                    'inspect its saved snapshot.',
+                tone: SpeedyFeedbackTone.info,
+              ),
+              const SizedBox(height: SpeedySpacing.lg),
               _versionSection(
                 context,
-                title: 'Bill versions',
-                documentType: RevisionDocumentType.bill,
-                documentId: bill.id,
-                currentRevision: bill.currentRevision,
-                versions: versions.billVersions
-                    .map(_VersionEntry.fromBill)
+                title: 'Challan versions',
+                documentType: RevisionDocumentType.challan,
+                documentId: transaction.challan.id,
+                currentRevision: transaction.challan.currentRevision,
+                versions: versions.challanVersions
+                    .map(_VersionEntry.fromChallan)
                     .toList(),
-              )
-            else
-              const SpeedySection(
-                title: 'Bill versions',
-                child: Text('No Bill has been created for this Challan.'),
               ),
-          ],
+              const SizedBox(height: SpeedySpacing.md),
+              if (transaction.bill case final bill?)
+                _versionSection(
+                  context,
+                  title: 'Bill versions',
+                  documentType: RevisionDocumentType.bill,
+                  documentId: bill.id,
+                  currentRevision: bill.currentRevision,
+                  versions: versions.billVersions
+                      .map(_VersionEntry.fromBill)
+                      .toList(),
+                )
+              else
+                const SpeedySection(
+                  title: 'Bill versions',
+                  child: Text('No Bill has been created for this Challan.'),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -151,25 +154,78 @@ class TransactionRevisionHistoryScreen extends ConsumerWidget {
           '${versions.length} saved version${versions.length == 1 ? '' : 's'}',
       child: versions.isEmpty
           ? const Text('No saved versions are available.')
-          : Column(
-              children: [
-                for (var index = 0; index < versions.length; index++) ...[
-                  if (index > 0) const Divider(height: 1),
-                  _RevisionRow(
-                    key: Key(
-                      '${documentType.name}-revision-'
-                      '${versions[index].revisionNumber}',
-                    ),
-                    version: versions[index],
-                    current: versions[index].revisionNumber == currentRevision,
-                    onTap: () => context.go(
-                      '/history/${documentType.name}s/$documentId/revisions/'
-                      '${versions[index].revisionNumber}',
-                    ),
-                  ),
-                ],
-              ],
+          : _RevisionVersionList(
+              documentType: documentType,
+              currentRevision: currentRevision,
+              versions: versions,
+              onOpen: (version) => context.push(
+                '/history/${documentType.name}s/$documentId/revisions/'
+                '${version.revisionNumber}',
+              ),
             ),
+    );
+  }
+}
+
+class _RevisionVersionList extends StatefulWidget {
+  const _RevisionVersionList({
+    required this.documentType,
+    required this.currentRevision,
+    required this.versions,
+    required this.onOpen,
+  });
+
+  final RevisionDocumentType documentType;
+  final int currentRevision;
+  final List<_VersionEntry> versions;
+  final ValueChanged<_VersionEntry> onOpen;
+
+  @override
+  State<_RevisionVersionList> createState() => _RevisionVersionListState();
+}
+
+class _RevisionVersionListState extends State<_RevisionVersionList> {
+  static const _initialVisibleCount = 5;
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final visible = _expanded
+        ? widget.versions
+        : widget.versions.take(_initialVisibleCount).toList();
+    return Column(
+      children: [
+        for (var index = 0; index < visible.length; index++) ...[
+          if (index > 0) const Divider(height: 1),
+          _RevisionRow(
+            key: Key(
+              '${widget.documentType.name}-revision-'
+              '${visible[index].revisionNumber}',
+            ),
+            version: visible[index],
+            current: visible[index].revisionNumber == widget.currentRevision,
+            onTap: () => widget.onOpen(visible[index]),
+          ),
+        ],
+        if (widget.versions.length > _initialVisibleCount) ...[
+          const Divider(height: 1),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => setState(() => _expanded = !_expanded),
+              icon: Icon(
+                _expanded ? Icons.expand_less : Icons.expand_more,
+                size: 18,
+              ),
+              label: Text(
+                _expanded
+                    ? 'Show recent versions'
+                    : 'View all ${widget.versions.length} versions',
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -292,60 +348,67 @@ class _SnapshotContent extends StatelessWidget {
       );
     }
     final documentNumber = data.integer('documentNumber')?.toString() ?? '—';
-    return Semantics(
-      readOnly: true,
-      label: 'Read-only $label revision ${version.revision.revisionNumber}',
-      child: SingleChildScrollView(
-        child: SpeedyResponsiveContainer(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SpeedyPageHeader(
-                title:
-                    '$label $documentNumber · Revision '
-                    '${version.revision.revisionNumber}',
-                subtitle:
-                    'Saved ${_dateTime(version.revision.createdAt)} · '
-                    '${_eventLabel(version.revision.eventType)}',
-                actions: [
-                  SpeedyStatusChip(
-                    label: _isCurrent ? 'CURRENT' : 'OLD VERSION',
-                    kind: _isCurrent
-                        ? SpeedyStatusKind.success
-                        : SpeedyStatusKind.warning,
-                  ),
-                  if (!_isCurrent)
-                    OutlinedButton.icon(
-                      onPressed: () => context.go(
-                        '/history/${documentType.name}s/$documentId/revisions/'
-                        '${version.currentRevision}',
-                      ),
-                      icon: const Icon(Icons.update_outlined),
-                      label: const Text('Open Current Version'),
+    return DesktopBreadcrumbOverride(
+      segments: [
+        'History',
+        '$label $documentNumber',
+        'Revision ${version.revision.revisionNumber}',
+      ],
+      child: Semantics(
+        readOnly: true,
+        label: 'Read-only $label revision ${version.revision.revisionNumber}',
+        child: SingleChildScrollView(
+          child: SpeedyResponsiveContainer(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SpeedyPageHeader(
+                  title:
+                      '$label $documentNumber · Revision '
+                      '${version.revision.revisionNumber}',
+                  subtitle:
+                      'Saved ${_dateTime(version.revision.createdAt)} · '
+                      '${_eventLabel(version.revision.eventType)}',
+                  actions: [
+                    SpeedyStatusChip(
+                      label: _isCurrent ? 'CURRENT' : 'OLD VERSION',
+                      kind: _isCurrent
+                          ? SpeedyStatusKind.success
+                          : SpeedyStatusKind.warning,
                     ),
-                ],
-              ),
-              if (!_isCurrent) ...[
-                const SizedBox(height: SpeedySpacing.md),
-                const SpeedyInlineFeedback(
-                  key: Key('old-version-notice'),
-                  title: 'You are viewing an old version.',
-                  message:
-                      'A newer saved revision exists. This historical '
-                      'snapshot is read-only.',
-                  tone: SpeedyFeedbackTone.warning,
+                    if (!_isCurrent)
+                      OutlinedButton.icon(
+                        onPressed: () => context.pushReplacement(
+                          '/history/${documentType.name}s/$documentId/revisions/'
+                          '${version.currentRevision}',
+                        ),
+                        icon: const Icon(Icons.update_outlined),
+                        label: const Text('Open Current Version'),
+                      ),
+                  ],
                 ),
+                if (!_isCurrent) ...[
+                  const SizedBox(height: SpeedySpacing.md),
+                  const SpeedyInlineFeedback(
+                    key: Key('old-version-notice'),
+                    title: 'You are viewing an old version.',
+                    message:
+                        'A newer saved revision exists. This historical '
+                        'snapshot is read-only.',
+                    tone: SpeedyFeedbackTone.warning,
+                  ),
+                ],
+                const SizedBox(height: SpeedySpacing.lg),
+                _metadata(context, data),
+                const SizedBox(height: SpeedySpacing.md),
+                _identity(context, data),
+                const SizedBox(height: SpeedySpacing.md),
+                if (documentType == RevisionDocumentType.challan)
+                  ..._challanSections(context, data)
+                else
+                  ..._billSections(context, data),
               ],
-              const SizedBox(height: SpeedySpacing.lg),
-              _metadata(context, data),
-              const SizedBox(height: SpeedySpacing.md),
-              _identity(context, data),
-              const SizedBox(height: SpeedySpacing.md),
-              if (documentType == RevisionDocumentType.challan)
-                ..._challanSections(context, data)
-              else
-                ..._billSections(context, data),
-            ],
+            ),
           ),
         ),
       ),

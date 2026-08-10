@@ -11,6 +11,19 @@ import '../../sales_register/application/sales_register_export_service.dart';
 import '../domain/document_transaction.dart';
 import 'transaction_row.dart';
 
+final _transactionsSessionStateProvider = Provider(
+  (ref) => _TransactionsSessionState(),
+);
+
+class _TransactionsSessionState {
+  String? financialYear;
+  String query = '';
+  DocumentTransactionStatus? status;
+  List<String> years = const [];
+  String? cachedFinancialYear;
+  List<DocumentTransaction>? cachedTransactions;
+}
+
 class YearlyTransactionsScreen extends ConsumerStatefulWidget {
   const YearlyTransactionsScreen({super.key, this.initialQuery = ''});
 
@@ -29,13 +42,23 @@ class _YearlyTransactionsScreenState
   DocumentTransactionStatus? _status;
   late String _query;
   late final TextEditingController _searchController;
+  late final _TransactionsSessionState _session;
 
   @override
   void initState() {
     super.initState();
-    _query = widget.initialQuery;
-    _searchController = TextEditingController(text: widget.initialQuery);
-    _financialYear = _currentIndianFinancialYear(DateTime.now());
+    _session = ref.read(_transactionsSessionStateProvider);
+    _query = widget.initialQuery.isNotEmpty
+        ? widget.initialQuery
+        : _session.query;
+    _status = _session.status;
+    _transactionYears = _session.years;
+    _searchController = TextEditingController(text: _query);
+    _financialYear =
+        _session.financialYear ?? _currentIndianFinancialYear(DateTime.now());
+    _session
+      ..financialYear = _financialYear
+      ..query = _query;
     _reload();
     Future<void>.microtask(_initializeFilters);
   }
@@ -54,18 +77,35 @@ class _YearlyTransactionsScreenState
           .initialize(_financialYear),
     ]);
     if (!mounted) return;
-    setState(() => _transactionYears = results.first as List<String>);
+    setState(() {
+      _transactionYears = results.first as List<String>;
+      _session.years = _transactionYears;
+    });
   }
 
-  void _reload() {
+  void _reload({bool force = false}) {
+    if (!force &&
+        _session.cachedFinancialYear == _financialYear &&
+        _session.cachedTransactions != null) {
+      _transactions = Future.value(_session.cachedTransactions);
+      return;
+    }
+    final financialYear = _financialYear;
     _transactions = ref
         .read(documentTransactionRepositoryProvider)
-        .listForFinancialYear(_financialYear);
+        .listForFinancialYear(financialYear)
+        .then((transactions) {
+          _session
+            ..cachedFinancialYear = financialYear
+            ..cachedTransactions = transactions;
+          return transactions;
+        });
   }
 
   Future<void> _selectFinancialYear(String value) async {
     setState(() {
       _financialYear = value;
+      _session.financialYear = value;
       _reload();
     });
     await ref
@@ -188,7 +228,7 @@ class _YearlyTransactionsScreenState
   }
 
   Future<void> _refresh() async {
-    setState(_reload);
+    setState(() => _reload(force: true));
     await ref
         .read(salesRegisterExportControllerProvider)
         .selectFinancialYear(_financialYear);
@@ -203,8 +243,8 @@ class _YearlyTransactionsScreenState
       ...export.financialYears,
     }.toList()..sort((a, b) => b.compareTo(a));
     return DesktopShell(
-      selectedIndex: 1,
-      title: 'Yearly Transactions',
+      selectedIndex: 0,
+      title: 'Transactions',
       child: LayoutBuilder(
         builder: (context, constraints) {
           final gutter = SpeedyLayout.pageGutterFor(constraints.maxWidth);
@@ -214,10 +254,10 @@ class _YearlyTransactionsScreenState
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 SpeedyPageHeader(
-                  title: 'Yearly Transactions',
+                  title: 'Transactions',
                   subtitle:
-                      'Current Challan and linked Bill state for FY '
-                      '$_financialYear.',
+                      'Current Challans and linked Bills for the selected '
+                      'financial year.',
                   actions: [
                     SpeedyButton.primary(
                       key: const Key('new-challan-action'),
@@ -232,14 +272,20 @@ class _YearlyTransactionsScreenState
                   padding: const EdgeInsets.all(SpeedySpacing.sm),
                   child: _TransactionsToolbar(
                     searchController: _searchController,
-                    queryChanged: (value) => setState(() => _query = value),
+                    queryChanged: (value) => setState(() {
+                      _query = value;
+                      _session.query = value;
+                    }),
                     selectedFinancialYear: _financialYear,
                     years: years,
                     financialYearChanged: export.loading
                         ? null
                         : _selectFinancialYear,
                     status: _status,
-                    statusChanged: (value) => setState(() => _status = value),
+                    statusChanged: (value) => setState(() {
+                      _status = value;
+                      _session.status = value;
+                    }),
                     eligibleCount: export.eligibleCount,
                     exportLoading: export.loading || export.exporting,
                     exportGenerating: export.exporting,
@@ -314,14 +360,18 @@ class _YearlyTransactionsScreenState
                               _searchController.clear();
                               _query = '';
                               _status = null;
+                              _session
+                                ..query = ''
+                                ..status = null;
                             }),
                           ),
                         );
                       }
                       return _TransactionList(
                         transactions: transactions,
-                        onOpen: (transaction) =>
-                            context.go('/transactions/${transaction.sourceId}'),
+                        onOpen: (transaction) => context.push(
+                          '/transactions/${transaction.sourceId}',
+                        ),
                       );
                     },
                   ),
@@ -350,33 +400,41 @@ class _YearlyTransactionsScreenState
       case SalesRegisterExportState.success:
         return SurfacePanel(
           key: const Key('sales-register-export-success'),
-          padding: const EdgeInsets.all(SpeedySpacing.sm),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          padding: const EdgeInsets.symmetric(
+            horizontal: SpeedySpacing.sm,
+            vertical: SpeedySpacing.xs,
+          ),
+          child: Row(
             children: [
-              SpeedyInlineFeedback(
-                tone: SpeedyFeedbackTone.success,
-                title: 'Sales Register saved',
-                message: export.savedPath!,
+              const Icon(
+                Icons.description_outlined,
+                size: 18,
+                color: SpeedyColors.textSecondary,
               ),
-              const SizedBox(height: SpeedySpacing.xs),
-              Wrap(
-                spacing: SpeedySpacing.xs,
-                runSpacing: SpeedySpacing.xs,
-                children: [
-                  SpeedyButton.secondary(
-                    key: const Key('sales-register-open-file'),
-                    label: 'Open File',
-                    icon: Icons.open_in_new_outlined,
-                    onPressed: _openExportFile,
+              const SizedBox(width: SpeedySpacing.xs),
+              Expanded(
+                child: Text(
+                  export.savedPath!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: SpeedyColors.textSecondary,
                   ),
-                  SpeedyButton.quiet(
-                    key: const Key('sales-register-open-folder'),
-                    label: 'Open Folder',
-                    icon: Icons.folder_open_outlined,
-                    onPressed: _openExportFolder,
-                  ),
-                ],
+                ),
+              ),
+              const SizedBox(width: SpeedySpacing.xs),
+              SpeedyButton.secondary(
+                key: const Key('sales-register-open-file'),
+                label: 'Open File',
+                icon: Icons.open_in_new_outlined,
+                onPressed: _openExportFile,
+              ),
+              const SizedBox(width: SpeedySpacing.xxs),
+              SpeedyButton.quiet(
+                key: const Key('sales-register-open-folder'),
+                label: 'Open Folder',
+                icon: Icons.folder_open_outlined,
+                onPressed: _openExportFolder,
               ),
             ],
           ),
@@ -445,7 +503,7 @@ class _TransactionsToolbar extends StatelessWidget {
         key: const Key('transaction-search'),
         child: SpeedySearchField(
           controller: searchController,
-          hintText: 'Search Party or document number',
+          hintText: 'Search party or document',
           semanticLabel: 'Search transactions',
           onChanged: queryChanged,
         ),
@@ -584,7 +642,7 @@ class _TransactionList extends StatelessWidget {
                 rate: bill?.rate?.formatted,
                 finalAmount: bill?.calculation == null
                     ? null
-                    : formatPaise(bill!.calculation!.finalAmountPaise),
+                    : formatIndianPaise(bill!.calculation!.finalAmountPaise),
               ),
               onTap: () => onOpen(transaction),
             );
@@ -599,20 +657,77 @@ class _TransactionListHeader extends StatelessWidget {
   const _TransactionListHeader();
 
   @override
-  Widget build(BuildContext context) => Container(
-    height: 36,
-    padding: const EdgeInsets.symmetric(horizontal: SpeedySpacing.md),
-    color: Theme.of(context).colorScheme.surfaceContainerLow,
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            'TRANSACTION',
-            style: Theme.of(context).textTheme.labelSmall,
-          ),
-        ),
-        Text('OPEN', style: Theme.of(context).textTheme.labelSmall),
-      ],
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => Container(
+      height: 36,
+      padding: const EdgeInsets.symmetric(horizontal: SpeedySpacing.md),
+      color: Theme.of(context).colorScheme.surfaceContainerLow,
+      child: constraints.maxWidth < 900
+          ? Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'TRANSACTIONS',
+                style: Theme.of(context).textTheme.labelSmall,
+              ),
+            )
+          : Row(
+              children: [
+                SizedBox(
+                  width: 116,
+                  child: Text(
+                    'DOCUMENT',
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
+                ),
+                const SizedBox(width: SpeedySpacing.md),
+                Expanded(
+                  flex: 3,
+                  child: Text(
+                    'PARTY',
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
+                ),
+                const SizedBox(width: SpeedySpacing.md),
+                _TransactionHeaderCell(label: 'DATE', width: 100),
+                _TransactionHeaderCell(label: 'TAKA', width: 64, numeric: true),
+                _TransactionHeaderCell(
+                  label: 'METRES',
+                  width: 80,
+                  numeric: true,
+                ),
+                _TransactionHeaderCell(label: 'RATE', width: 84, numeric: true),
+                _TransactionHeaderCell(
+                  label: 'AMOUNT',
+                  width: 108,
+                  numeric: true,
+                ),
+                const SizedBox(width: SpeedySpacing.sm),
+                _TransactionHeaderCell(label: 'STATUS', width: 184),
+                const SizedBox(width: 20),
+              ],
+            ),
+    ),
+  );
+}
+
+class _TransactionHeaderCell extends StatelessWidget {
+  const _TransactionHeaderCell({
+    required this.label,
+    required this.width,
+    this.numeric = false,
+  });
+
+  final String label;
+  final double width;
+  final bool numeric;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: width,
+    child: Text(
+      label,
+      textAlign: numeric ? TextAlign.right : TextAlign.left,
+      style: Theme.of(context).textTheme.labelSmall,
     ),
   );
 }

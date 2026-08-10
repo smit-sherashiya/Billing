@@ -10,6 +10,17 @@ import '../../../shared/presentation/design_system/design_system.dart';
 import '../../transactions/domain/document_transaction.dart';
 import 'history_row.dart';
 
+final _historySessionStateProvider = Provider((ref) => _HistorySessionState());
+
+class _HistorySessionState {
+  String query = '';
+  String? financialYear;
+  DocumentTransactionStatus? status;
+  List<String>? years;
+  List<DocumentTransaction>? records;
+  String? recordsKey;
+}
+
 class HistoryScreen extends ConsumerStatefulWidget {
   const HistoryScreen({
     super.key,
@@ -33,6 +44,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   late DocumentTransactionStatus? _status;
   late Future<List<DocumentTransaction>> _records;
   late Future<List<String>> _years;
+  late final _HistorySessionState _session;
 
   bool get _hasFilters =>
       _search.text.trim().isNotEmpty ||
@@ -42,12 +54,26 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   @override
   void initState() {
     super.initState();
-    _search = TextEditingController(text: widget.initialQuery);
-    _financialYear = widget.initialFinancialYear;
-    _status = widget.initialStatus;
-    _years = ref
-        .read(documentTransactionRepositoryProvider)
-        .listFinancialYears();
+    _session = ref.read(_historySessionStateProvider);
+    final initialQuery = widget.initialQuery.isNotEmpty
+        ? widget.initialQuery
+        : _session.query;
+    _search = TextEditingController(text: initialQuery);
+    _financialYear = widget.initialFinancialYear ?? _session.financialYear;
+    _status = widget.initialStatus ?? _session.status;
+    _session
+      ..query = initialQuery
+      ..financialYear = _financialYear
+      ..status = _status;
+    _years = _session.years == null
+        ? ref
+              .read(documentTransactionRepositoryProvider)
+              .listFinancialYears()
+              .then((years) {
+                _session.years = years;
+                return years;
+              })
+        : Future.value(_session.years!);
     _reload();
   }
 
@@ -58,20 +84,36 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     super.dispose();
   }
 
-  void _reload() {
+  void _reload({bool force = false}) {
+    final key =
+        '${_search.text.trim()}|${_financialYear ?? ''}|'
+        '${_status?.name ?? ''}';
+    if (!force && _session.recordsKey == key && _session.records != null) {
+      _records = Future.value(_session.records);
+      return;
+    }
     _records = ref
         .read(documentTransactionRepositoryProvider)
         .listHistory(
           query: _search.text,
           financialYear: _financialYear,
           status: _status,
-        );
+        )
+        .then((records) {
+          _session
+            ..recordsKey = key
+            ..records = records;
+          return records;
+        });
   }
 
   void _scheduleReload() {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 250), () {
-      if (mounted) setState(_reload);
+      if (mounted) {
+        _session.query = _search.text;
+        setState(() => _reload(force: true));
+      }
     });
   }
 
@@ -81,7 +123,11 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       _search.clear();
       _financialYear = null;
       _status = null;
-      _reload();
+      _session
+        ..query = ''
+        ..financialYear = null
+        ..status = null;
+      _reload(force: true);
     });
   }
 
@@ -151,7 +197,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               ],
               onChanged: (value) => setState(() {
                 _financialYear = value;
-                _reload();
+                _session.financialYear = value;
+                _reload(force: true);
               }),
             ),
           ),
@@ -170,7 +217,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             ],
             onChanged: (value) => setState(() {
               _status = value;
-              _reload();
+              _session.status = value;
+              _reload(force: true);
             }),
           ),
         );
@@ -231,32 +279,110 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             SpeedySpacing.lg,
             SpeedySpacing.lg,
           ),
-          child: ListView.separated(
-            itemCount: records.length,
-            separatorBuilder: (_, _) =>
-                const SizedBox(height: SpeedySpacing.xs),
-            itemBuilder: (context, index) {
-              final transaction = records[index];
-              return HistoryRow(
-                key: Key('history-row-${transaction.sourceId}'),
-                data: HistoryRowData(
-                  sourceId: transaction.sourceId,
-                  partyName: transaction.partyName,
-                  documentNumber: transaction.documentNumber,
-                  financialYear: transaction.financialYear,
-                  documentDate: transaction.displayDate.toLocal(),
-                  status: transaction.status,
-                  totalTaka: transaction.totalTaka,
-                  totalMetres: transaction.totalMetres,
-                  hasBill: transaction.hasBill,
+          child: SurfacePanel(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                const _HistoryListHeader(),
+                Expanded(
+                  child: ListView.builder(
+                    key: const PageStorageKey('history-list-scroll'),
+                    itemCount: records.length,
+                    itemBuilder: (context, index) {
+                      final transaction = records[index];
+                      return HistoryRow(
+                        key: Key('history-row-${transaction.sourceId}'),
+                        data: HistoryRowData(
+                          sourceId: transaction.sourceId,
+                          partyName: transaction.partyName,
+                          documentNumber: transaction.documentNumber,
+                          financialYear: transaction.financialYear,
+                          documentDate: transaction.displayDate.toLocal(),
+                          status: transaction.status,
+                          totalTaka: transaction.totalTaka,
+                          totalMetres: transaction.totalMetres,
+                          hasBill: transaction.hasBill,
+                        ),
+                        onTap: () => context.push(
+                          '/history/transactions/${transaction.sourceId}',
+                        ),
+                      );
+                    },
+                  ),
                 ),
-                onTap: () =>
-                    context.go('/history/transactions/${transaction.sourceId}'),
-              );
-            },
+              ],
+            ),
           ),
         );
       },
     );
   }
+}
+
+class _HistoryListHeader extends StatelessWidget {
+  const _HistoryListHeader();
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => Container(
+      height: 36,
+      padding: const EdgeInsets.symmetric(horizontal: SpeedySpacing.md),
+      color: Theme.of(context).colorScheme.surfaceContainerLow,
+      child: constraints.maxWidth < 900
+          ? Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'DOCUMENT HISTORY',
+                style: Theme.of(context).textTheme.labelSmall,
+              ),
+            )
+          : Row(
+              children: [
+                SizedBox(
+                  width: 116,
+                  child: Text(
+                    'DOCUMENT',
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
+                ),
+                const SizedBox(width: SpeedySpacing.md),
+                Expanded(
+                  child: Text(
+                    'PARTY',
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
+                ),
+                const SizedBox(width: SpeedySpacing.md),
+                SizedBox(
+                  width: 82,
+                  child: Text(
+                    'FY',
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
+                ),
+                SizedBox(
+                  width: 104,
+                  child: Text(
+                    'DATE',
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
+                ),
+                SizedBox(
+                  width: 112,
+                  child: Text(
+                    'DOCUMENTS',
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
+                ),
+                SizedBox(
+                  width: 210,
+                  child: Text(
+                    'STATUS',
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
+                ),
+              ],
+            ),
+    ),
+  );
 }

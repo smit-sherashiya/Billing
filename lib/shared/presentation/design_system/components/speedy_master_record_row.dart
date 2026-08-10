@@ -5,6 +5,13 @@ import 'speedy_status_chip.dart';
 
 enum SpeedyMasterRecordAction { edit, toggleActive }
 
+class SpeedyMasterRecordColumn {
+  const SpeedyMasterRecordColumn({required this.value, required this.width});
+
+  final String? value;
+  final double width;
+}
+
 class SpeedyMasterRecordRow extends StatelessWidget {
   const SpeedyMasterRecordRow({
     required this.title,
@@ -15,6 +22,8 @@ class SpeedyMasterRecordRow extends StatelessWidget {
     required this.onToggleActive,
     super.key,
     this.moreMenuKey,
+    this.wideColumns = const [],
+    this.wideBreakpoint = 820,
   });
 
   final String title;
@@ -24,6 +33,8 @@ class SpeedyMasterRecordRow extends StatelessWidget {
   final VoidCallback onEdit;
   final VoidCallback onToggleActive;
   final Key? moreMenuKey;
+  final List<SpeedyMasterRecordColumn> wideColumns;
+  final double wideBreakpoint;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -41,7 +52,7 @@ class SpeedyMasterRecordRow extends StatelessWidget {
           context,
         ).colorScheme.primaryContainer.withValues(alpha: 0.4),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 68),
+          constraints: const BoxConstraints(minHeight: 60),
           padding: const EdgeInsets.symmetric(
             horizontal: SpeedySpacing.md,
             vertical: SpeedySpacing.xs,
@@ -53,79 +64,114 @@ class SpeedyMasterRecordRow extends StatelessWidget {
               ),
             ),
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        fontWeight: SpeedyTypography.semiBold,
-                      ),
-                    ),
-                    const SizedBox(height: SpeedySpacing.xxs),
-                    Text(
-                      metadata.isEmpty
-                          ? 'No additional details'
-                          : metadata.join('  ·  '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: SpeedySpacing.md),
-              SpeedyStatusChip(
-                label: isActive ? 'Active' : 'Inactive',
-                kind: isActive
-                    ? SpeedyStatusKind.success
-                    : SpeedyStatusKind.neutral,
-              ),
-              const SizedBox(width: SpeedySpacing.xs),
-              TextButton(onPressed: onView, child: const Text('View')),
-              PopupMenuButton<SpeedyMasterRecordAction>(
-                key: moreMenuKey,
-                tooltip: 'More actions',
-                onSelected: (action) => switch (action) {
-                  SpeedyMasterRecordAction.edit => onEdit(),
-                  SpeedyMasterRecordAction.toggleActive => onToggleActive(),
-                },
-                itemBuilder: (context) => [
-                  const PopupMenuItem(
-                    value: SpeedyMasterRecordAction.edit,
-                    child: ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(Icons.edit_outlined, size: 18),
-                      title: Text('Edit'),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final useColumns =
+                  wideColumns.isNotEmpty &&
+                  constraints.maxWidth >= wideBreakpoint;
+              return Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodyLarge
+                              ?.copyWith(fontWeight: SpeedyTypography.semiBold),
+                        ),
+                        if (!useColumns) ...[
+                          const SizedBox(height: SpeedySpacing.xxs),
+                          Text(
+                            metadata.isEmpty
+                                ? 'No additional details'
+                                : metadata.join('  \u00b7  '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
+                                ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-                  PopupMenuItem(
-                    value: SpeedyMasterRecordAction.toggleActive,
-                    child: ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(
-                        isActive
-                            ? Icons.pause_circle_outline
-                            : Icons.play_circle_outline,
-                        size: 18,
+                  if (useColumns)
+                    for (final column in wideColumns) ...[
+                      const SizedBox(width: SpeedySpacing.md),
+                      SizedBox(
+                        width: column.width,
+                        child: Text(
+                          column.value?.trim().isNotEmpty == true
+                              ? column.value!
+                              : '\u2014',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(
+                                color: column.value?.trim().isNotEmpty == true
+                                    ? null
+                                    : SpeedyColors.textDisabled,
+                              ),
+                        ),
                       ),
-                      title: Text(isActive ? 'Deactivate' : 'Activate'),
-                    ),
+                    ],
+                  const SizedBox(width: SpeedySpacing.md),
+                  SpeedyStatusChip(
+                    label: isActive ? 'Active' : 'Inactive',
+                    kind: isActive
+                        ? SpeedyStatusKind.success
+                        : SpeedyStatusKind.neutral,
+                  ),
+                  const SizedBox(width: SpeedySpacing.xs),
+                  IconButton(
+                    tooltip: 'Open details',
+                    onPressed: onView,
+                    icon: const Icon(Icons.open_in_new_outlined, size: 18),
+                  ),
+                  PopupMenuButton<SpeedyMasterRecordAction>(
+                    key: moreMenuKey,
+                    tooltip: 'More actions',
+                    onSelected: (action) => switch (action) {
+                      SpeedyMasterRecordAction.edit => onEdit(),
+                      SpeedyMasterRecordAction.toggleActive => onToggleActive(),
+                    },
+                    itemBuilder: (context) => [
+                      const PopupMenuItem(
+                        value: SpeedyMasterRecordAction.edit,
+                        child: ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(Icons.edit_outlined, size: 18),
+                          title: Text('Edit'),
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: SpeedyMasterRecordAction.toggleActive,
+                        child: ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(
+                            isActive
+                                ? Icons.pause_circle_outline
+                                : Icons.play_circle_outline,
+                            size: 18,
+                          ),
+                          title: Text(isActive ? 'Deactivate' : 'Activate'),
+                        ),
+                      ),
+                    ],
+                    icon: const Icon(Icons.more_horiz),
                   ),
                 ],
-                icon: const Icon(Icons.more_horiz),
-              ),
-            ],
+              );
+            },
           ),
         ),
       ),

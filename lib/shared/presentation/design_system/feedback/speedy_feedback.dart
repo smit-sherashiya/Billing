@@ -5,6 +5,56 @@ import '../tokens/speedy_tokens.dart';
 
 enum SpeedyFeedbackTone { info, success, warning, error }
 
+void showSpeedySnackBar(
+  BuildContext context,
+  String message, {
+  SpeedyFeedbackTone tone = SpeedyFeedbackTone.success,
+}) {
+  final scheme = Theme.of(context).colorScheme;
+  final status = SpeedyStatusColors.of(context);
+  final (background, foreground, icon) = switch (tone) {
+    SpeedyFeedbackTone.success => (
+      status.success,
+      Colors.white,
+      Icons.check_circle_outline,
+    ),
+    SpeedyFeedbackTone.error => (
+      scheme.error,
+      scheme.onError,
+      Icons.error_outline,
+    ),
+    SpeedyFeedbackTone.warning => (
+      status.warning,
+      Colors.white,
+      Icons.warning_amber_rounded,
+    ),
+    SpeedyFeedbackTone.info => (
+      scheme.inverseSurface,
+      scheme.onInverseSurface,
+      Icons.info_outline,
+    ),
+  };
+  final messenger = ScaffoldMessenger.of(context);
+  messenger
+    ..clearSnackBars()
+    ..showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 3),
+        backgroundColor: background,
+        content: Row(
+          children: [
+            Icon(icon, size: 18, color: foreground),
+            const SizedBox(width: SpeedySpacing.xs),
+            Expanded(
+              child: Text(message, style: TextStyle(color: foreground)),
+            ),
+          ],
+        ),
+      ),
+    );
+}
+
 class SpeedyInlineFeedback extends StatelessWidget {
   const SpeedyInlineFeedback({
     required this.message,
