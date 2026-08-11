@@ -7,6 +7,24 @@
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
+  const wchar_t kSingleInstanceName[] =
+      L"Local\\com.jaytex.SpeedyBill.SingleInstance.v1";
+  HANDLE single_instance_mutex =
+      ::CreateMutexW(nullptr, FALSE, kSingleInstanceName);
+  if (single_instance_mutex == nullptr) {
+    ::MessageBoxW(nullptr,
+                  L"SpeedyBill could not verify that it is the only running "
+                  L"instance. Please try again.",
+                  L"SpeedyBill", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
+    return EXIT_FAILURE;
+  }
+  if (::GetLastError() == ERROR_ALREADY_EXISTS) {
+    ::MessageBoxW(nullptr, L"SpeedyBill is already running.", L"SpeedyBill",
+                  MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND);
+    ::CloseHandle(single_instance_mutex);
+    return EXIT_SUCCESS;
+  }
+
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.
   if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {
@@ -28,6 +46,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
   if (!window.Create(L"SpeedyBill", origin, size)) {
+    ::CoUninitialize();
+    ::CloseHandle(single_instance_mutex);
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);
@@ -39,5 +59,6 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   }
 
   ::CoUninitialize();
+  ::CloseHandle(single_instance_mutex);
   return EXIT_SUCCESS;
 }

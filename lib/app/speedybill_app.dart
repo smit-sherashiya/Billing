@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../features/authentication/presentation/session_lock_overlay.dart';
 import 'app_branding.dart';
 import 'providers.dart';
 import 'router.dart';
@@ -56,6 +57,10 @@ class _SpeedyBillAppState extends ConsumerState<SpeedyBillApp>
           debugShowCheckedModeBanner: false,
           theme: SpeedyBillTheme.light,
           routerConfig: router,
+          builder: (context, child) => SessionLockGate(
+            coordinator: coordinator,
+            child: child ?? const SizedBox.shrink(),
+          ),
         ),
       ),
     );

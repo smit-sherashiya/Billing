@@ -48,6 +48,7 @@ class AppCoordinator extends ChangeNotifier {
   bool busy = false;
   bool hasProvisionedUser = false;
   bool authenticated = false;
+  bool sessionLocked = false;
   bool profileComplete = false;
   LicenseStatus licenseStatus = LicenseStatus.notActivated;
   String? statusMessage;
@@ -73,6 +74,7 @@ class AppCoordinator extends ChangeNotifier {
     statusMessage = null;
     errorCode = null;
     authenticated = false;
+    sessionLocked = false;
     currentUser = null;
     currentUserProfile = null;
     currentUserPhotoBytes = null;
@@ -188,6 +190,7 @@ class AppCoordinator extends ChangeNotifier {
         currentUser = result.user;
         await refreshUserProfile(notify: false);
         authenticated = true;
+        sessionLocked = false;
         _armInactivityTimer();
         _startAuthenticatedWork();
       }
@@ -210,6 +213,7 @@ class AppCoordinator extends ChangeNotifier {
       await refreshUserProfile(notify: false);
       hasProvisionedUser = true;
       authenticated = true;
+      sessionLocked = false;
       _armInactivityTimer();
       _startAuthenticatedWork();
     } finally {
@@ -296,8 +300,33 @@ class AppCoordinator extends ChangeNotifier {
   }
 
   void recordActivity() {
-    if (authenticated) {
+    if (authenticated && !sessionLocked) {
       _armInactivityTimer();
+    }
+  }
+
+  Future<AuthenticationResult> unlock({required String password}) async {
+    final user = currentUser;
+    if (!authenticated || !sessionLocked || user == null) {
+      return const AuthenticationResult(
+        status: AuthenticationStatus.invalidCredentials,
+      );
+    }
+
+    _setBusy(clearMessage: true);
+    try {
+      final result = await _authenticationRepository.authenticate(
+        username: user.username,
+        password: password,
+      );
+      if (result.isSuccess && result.user?.id == user.id) {
+        sessionLocked = false;
+        statusMessage = null;
+        _armInactivityTimer();
+      }
+      return result;
+    } finally {
+      _clearBusy();
     }
   }
 
@@ -317,13 +346,10 @@ class AppCoordinator extends ChangeNotifier {
   }
 
   void lockNow() {
-    if (!authenticated) {
+    if (!authenticated || sessionLocked) {
       return;
     }
-    authenticated = false;
-    currentUser = null;
-    currentUserProfile = null;
-    currentUserPhotoBytes = null;
+    sessionLocked = true;
     statusMessage = 'The application was locked due to inactivity.';
     _cancelInactivityTimer();
     notifyListeners();
@@ -331,6 +357,7 @@ class AppCoordinator extends ChangeNotifier {
 
   void logout() {
     authenticated = false;
+    sessionLocked = false;
     currentUser = null;
     currentUserProfile = null;
     currentUserPhotoBytes = null;
