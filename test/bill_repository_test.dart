@@ -29,6 +29,7 @@ void main() {
   late AppDatabase database;
   late DriftChallanRepository challans;
   late DriftBillRepository bills;
+  late DateTime billNow;
   late int partyId;
   late int qualityId;
 
@@ -38,10 +39,8 @@ void main() {
       database,
       clock: () => DateTime.utc(2026, 8, 1, 10),
     );
-    bills = DriftBillRepository(
-      database,
-      clock: () => DateTime.utc(2026, 8, 1, 11),
-    );
+    billNow = DateTime(2026, 8, 1, 11);
+    bills = DriftBillRepository(database, clock: () => billNow);
     partyId = (await DriftPartyRepository(database).add(validParty())).id;
     qualityId = (await DriftQualityRepository(database).list()).single.id;
   });
@@ -56,6 +55,7 @@ void main() {
     String partyStateCode = '24',
     int gstRateBasisPoints = 500,
     CompanySnapshot? company,
+    DateTime? challanDate,
   }) {
     return challans.create(
       testChallanDraft(
@@ -67,6 +67,7 @@ void main() {
         partyStateCode: partyStateCode,
         gstRateBasisPoints: gstRateBasisPoints,
         company: company,
+        challanDate: challanDate,
       ),
       saveToken: token,
     );
@@ -113,15 +114,20 @@ void main() {
   );
 
   test(
-    'Bill draft starts with empty Remark and persists its own Remark',
+    'new Bill uses local today, keeps Supply Date, and derives Due Date',
     () async {
-      final challan = await savedChallan();
+      billNow = DateTime(2026, 8, 2, 0, 30);
+      final challan = await savedChallan(
+        challanDate: DateTime.utc(2026, 7, 15),
+      );
       final created = await bills.getOrCreateDraft(challan);
 
-      expect(created.billDate, challan.challanDate);
+      expect(created.billDate.toUtc(), DateTime.utc(2026, 8, 2));
       expect(created.supplyDate, challan.challanDate);
       expect(created.dueDays, 0);
-      expect(created.dueDate, challan.challanDate);
+      expect(created.dueDate.toUtc(), DateTime.utc(2026, 8, 2));
+      expect(created.financialYear, challan.financialYear);
+      expect(created.documentNumber, challan.documentNumber);
       expect(created.remark, isNull);
       expect(created.party.partyName, challan.party.partyName);
       expect(created.quality.hsnSac, challan.quality.hsnSac);
@@ -129,6 +135,7 @@ void main() {
       final saved = await bills.saveDraft(created.id, billDraft());
       final resumed = await bills.getOrCreateDraft(challan);
       expect(resumed.id, created.id);
+      expect(saved.dueDate.toUtc(), DateTime.utc(2026, 9, 1));
       expect(resumed.rate!.paisePerMetre, 2650);
       expect(resumed.remark, 'Independent Bill Remark');
       expect(
@@ -138,6 +145,19 @@ void main() {
       expect(saved.currentRevision, 2);
     },
   );
+
+  test('reopening an existing Bill preserves its saved Bill Date', () async {
+    billNow = DateTime(2026, 8, 2, 9);
+    final challan = await savedChallan(token: 'reopen-date');
+    final created = await bills.getOrCreateDraft(challan);
+
+    billNow = DateTime(2026, 9, 10, 9);
+    final reopened = await bills.getOrCreateDraft(challan);
+
+    expect(reopened.id, created.id);
+    expect(reopened.billDate.toUtc(), DateTime.utc(2026, 8, 2));
+    expect(reopened.currentRevision, created.currentRevision);
+  });
 
   test('finalisation is atomic, exact and idempotent', () async {
     final challan = await savedChallan();

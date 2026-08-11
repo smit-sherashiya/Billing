@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/dates/indian_financial_year.dart';
 import '../../../shared/presentation/design_system/design_system.dart';
 import '../domain/business_profile.dart';
 
@@ -12,10 +13,7 @@ class BusinessProfileFormController {
     if (initial != null) {
       load(initial);
     } else {
-      final now = DateTime.now();
-      final startYear = now.month >= 4 ? now.year : now.year - 1;
-      defaultFinancialYear.text =
-          '$startYear-${((startYear + 1) % 100).toString().padLeft(2, '0')}';
+      defaultFinancialYear.text = IndianFinancialYear.fromDate(DateTime.now());
     }
   }
 

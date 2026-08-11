@@ -9,6 +9,7 @@ import 'package:dreamt_billing/features/challans/application/challan_application
 import 'package:dreamt_billing/features/challans/data/drift_challan_repository.dart';
 import 'package:dreamt_billing/features/challans/domain/challan.dart';
 import 'package:dreamt_billing/features/challans/domain/challan_pdf_service.dart';
+import 'package:dreamt_billing/features/challans/domain/challan_validation_service.dart';
 import 'package:dreamt_billing/features/party_master/data/drift_party_repository.dart';
 import 'package:dreamt_billing/features/quality_master/data/drift_quality_repository.dart';
 import 'package:dreamt_billing/features/quality_master/domain/quality.dart';
@@ -45,6 +46,7 @@ void main() {
     String? declaration,
     String? remarks = 'Handle with care',
     CompanySnapshot? company,
+    DateTime? challanDate,
   }) {
     return testChallanDraft(
       partyId: partyId,
@@ -56,6 +58,7 @@ void main() {
       declaration: declaration,
       remarks: remarks,
       company: company,
+      challanDate: challanDate,
     );
   }
 
@@ -70,6 +73,22 @@ void main() {
     expect(first.documentNumber, 1);
     expect(second.documentNumber, 2);
     expect(nextYear.documentNumber, 1);
+  });
+
+  test('backdated creation derives FY before allocating its number', () async {
+    final backdated = await repository.create(
+      draft(financialYear: '2027-28', challanDate: DateTime.utc(2027, 3, 31)),
+      saveToken: 'backdated-march',
+    );
+    final april = await repository.create(
+      draft(financialYear: '2026-27', challanDate: DateTime.utc(2027, 4, 1)),
+      saveToken: 'april-boundary',
+    );
+
+    expect(backdated.financialYear, '2026-27');
+    expect(backdated.documentNumber, 1);
+    expect(april.financialYear, '2027-28');
+    expect(april.documentNumber, 1);
   });
 
   test(
@@ -132,6 +151,52 @@ void main() {
       expect(edited.totalTaka, 3);
       expect(next.documentNumber, 2);
       expect(await repository.listRevisions(original.id), hasLength(2));
+    },
+  );
+
+  test('editing the date within the stored FY is allowed', () async {
+    final original = await repository.create(
+      draft(challanDate: DateTime.utc(2026, 8, 1)),
+      saveToken: 'same-fy-date',
+    );
+
+    final edited = await repository.update(
+      original.id,
+      draft(challanDate: DateTime.utc(2027, 3, 31)),
+    );
+
+    expect(edited.challanDate.toUtc(), DateTime.utc(2027, 3, 31));
+    expect(edited.financialYear, original.financialYear);
+    expect(edited.documentNumber, original.documentNumber);
+  });
+
+  test(
+    'editing the date across an FY boundary is rejected without mutation',
+    () async {
+      final original = await repository.create(
+        draft(challanDate: DateTime.utc(2027, 3, 31)),
+        saveToken: 'cross-fy-date',
+      );
+
+      await expectLater(
+        repository.update(
+          original.id,
+          draft(challanDate: DateTime.utc(2027, 4, 1)),
+        ),
+        throwsA(
+          isA<ChallanValidationException>().having(
+            (error) => error.errors['challanDate'],
+            'Challan Date error',
+            contains('FY 2026-27'),
+          ),
+        ),
+      );
+
+      final unchanged = (await repository.getById(original.id))!;
+      expect(unchanged.challanDate, original.challanDate);
+      expect(unchanged.financialYear, original.financialYear);
+      expect(unchanged.documentNumber, original.documentNumber);
+      expect(unchanged.currentRevision, original.currentRevision);
     },
   );
 

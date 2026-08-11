@@ -1,3 +1,4 @@
+import 'package:dreamt_billing/core/dates/indian_financial_year.dart';
 import 'package:dreamt_billing/features/challans/domain/challan.dart';
 import 'package:dreamt_billing/features/challans/domain/challan_validation_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +7,23 @@ import 'helpers/challan_test_data.dart';
 
 void main() {
   final validation = ChallanValidationService();
+
+  test('Indian FY changes exactly between 31 March and 1 April', () {
+    expect(IndianFinancialYear.fromDate(DateTime.utc(2027, 3, 31)), '2026-27');
+    expect(IndianFinancialYear.fromDate(DateTime.utc(2027, 4, 1)), '2027-28');
+  });
+
+  test('Challan Date must belong to the draft financial year', () {
+    final mismatch = testChallanDraft(
+      financialYear: '2026-27',
+      challanDate: DateTime.utc(2027, 4, 1),
+    );
+
+    expect(
+      validation.validate(mismatch)['challanDate'],
+      'Challan Date must remain within FY 2026-27.',
+    );
+  });
 
   test('Metres uses exact integer hundredths and preserves decimal totals', () {
     expect(Metres.parse('12.34').hundredths, 1234);

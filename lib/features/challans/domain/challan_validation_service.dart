@@ -1,3 +1,4 @@
+import '../../../core/dates/indian_financial_year.dart';
 import 'challan.dart';
 
 class ChallanValidationService {
@@ -9,6 +10,12 @@ class ChallanValidationService {
     final errors = <String, String>{};
     if (!_financialYearPattern.hasMatch(draft.financialYear)) {
       errors['financialYear'] = 'A configured financial year is required.';
+    } else if (!IndianFinancialYear.containsDate(
+      draft.financialYear,
+      draft.challanDate,
+    )) {
+      errors['challanDate'] =
+          'Challan Date must remain within FY ${draft.financialYear}.';
     }
     if (draft.partyId <= 0 || draft.party.partyName.trim().isEmpty) {
       errors['party'] = 'Select a party.';

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/providers.dart';
+import '../../../core/dates/indian_financial_year.dart';
 import '../../../shared/presentation/design_system/design_system.dart';
 import '../../../shared/presentation/desktop_shell.dart';
 import '../../bills/domain/bill_calculator.dart';
@@ -55,7 +56,7 @@ class _YearlyTransactionsScreenState
     _transactionYears = _session.years;
     _searchController = TextEditingController(text: _query);
     _financialYear =
-        _session.financialYear ?? _currentIndianFinancialYear(DateTime.now());
+        _session.financialYear ?? IndianFinancialYear.fromDate(DateTime.now());
     _session
       ..financialYear = _financialYear
       ..query = _query;
@@ -730,10 +731,4 @@ class _TransactionHeaderCell extends StatelessWidget {
       style: Theme.of(context).textTheme.labelSmall,
     ),
   );
-}
-
-String _currentIndianFinancialYear(DateTime now) {
-  final start = now.month >= DateTime.april ? now.year : now.year - 1;
-  final end = ((start + 1) % 100).toString().padLeft(2, '0');
-  return '$start-$end';
 }

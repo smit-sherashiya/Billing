@@ -103,10 +103,13 @@ ChallanDraft testChallanDraft({
   String qualityName = 'MOSS MELO JEQARD BORDAR',
   int gstRateBasisPoints = 500,
   CompanySnapshot? company,
+  DateTime? challanDate,
 }) {
   return ChallanDraft(
     financialYear: financialYear,
-    challanDate: DateTime.utc(2026, 8, 1),
+    challanDate:
+        challanDate ??
+        DateTime.utc(int.parse(financialYear.substring(0, 4)), 8, 1),
     company: company ?? testCompanySnapshot(),
     partyId: partyId,
     party: testPartySnapshot(

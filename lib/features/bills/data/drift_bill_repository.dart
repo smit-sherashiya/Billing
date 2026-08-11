@@ -52,7 +52,9 @@ class DriftBillRepository implements BillRepository {
       return await _database.transaction(() async {
         final raced = await getByChallanId(challan.id);
         if (raced != null) return raced;
-        final now = _clock().toUtc();
+        final localNow = _clock();
+        final now = localNow.toUtc();
+        final billDate = _date(localNow);
         final company = await _enrichLegacyCompany(challan.company);
         final id = await _database
             .into(_database.bills)
@@ -74,10 +76,10 @@ class DriftBillRepository implements BillRepository {
                 challanDate: _date(challan.challanDate),
                 totalTaka: challan.totalTaka,
                 totalMetresHundredths: challan.totalMetresHundredths,
-                billDate: _date(challan.challanDate),
+                billDate: billDate,
                 supplyDate: _date(challan.challanDate),
                 dueDays: 0,
-                dueDate: _date(challan.challanDate),
+                dueDate: billDate,
                 placeOfSupplyState: placeOfSupplyState,
                 placeOfSupplyStateCode: placeOfSupplyStateCode,
                 createdAt: now,

@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../app/providers.dart';
+import '../../../core/dates/indian_financial_year.dart';
 import '../../../core/models/active_status_filter.dart';
 import '../../../core/services/document_pdf_storage_service.dart';
 import '../../../shared/presentation/desktop_shell.dart';
@@ -285,7 +286,7 @@ class _ChallanEditorScreenState extends ConsumerState<ChallanEditorScreen> {
     }
     final draft = ChallanDraft(
       financialYear:
-          _existing?.financialYear ?? profile!.data.defaultFinancialYear,
+          _existing?.financialYear ?? IndianFinancialYear.fromDate(_date),
       challanDate: _date,
       company: _existing?.company ?? CompanySnapshot.fromProfile(profile!),
       partyId: party!.id,
@@ -634,12 +635,7 @@ class _ChallanEditorScreenState extends ConsumerState<ChallanEditorScreen> {
 
   Widget _content(BuildContext context) {
     final financialYear =
-        _existing?.financialYear ??
-        ref
-            .read(appCoordinatorProvider)
-            .activeProfile!
-            .data
-            .defaultFinancialYear;
+        _existing?.financialYear ?? IndianFinancialYear.fromDate(_date);
     final content = Column(
       children: [
         Expanded(
@@ -801,6 +797,7 @@ class _ChallanEditorScreenState extends ConsumerState<ChallanEditorScreen> {
           decoration: InputDecoration(
             labelText: 'Challan Date',
             enabled: _editing,
+            errorText: _errors['challanDate'],
             suffixIcon: const Icon(Icons.calendar_today_outlined),
           ),
           child: Text(DateFormat('dd MMM yyyy').format(_date)),

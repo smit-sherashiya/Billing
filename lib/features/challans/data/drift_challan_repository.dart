@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../../core/database/app_database.dart';
+import '../../../core/dates/indian_financial_year.dart';
 import '../../../core/validation/text_normalization.dart';
 import '../../bills/domain/bill.dart';
 import '../../managed_assets/data/drift_managed_asset_repository.dart';
@@ -24,7 +25,7 @@ class DriftChallanRepository implements ChallanRepository {
 
   @override
   Future<Challan> create(ChallanDraft raw, {required String saveToken}) async {
-    final draft = _validated(raw);
+    final draft = _validated(raw, deriveFinancialYearFromDate: true);
     final existing = await _getBySaveToken(saveToken);
     if (existing != null) {
       return existing;
@@ -629,9 +630,12 @@ class DriftChallanRepository implements ChallanRepository {
   ChallanDraft _validated(
     ChallanDraft raw, {
     String fallbackDeclaration = defaultChallanDeclaration,
+    bool deriveFinancialYearFromDate = false,
   }) {
     final normalized = ChallanDraft(
-      financialYear: raw.financialYear.trim(),
+      financialYear: deriveFinancialYearFromDate
+          ? IndianFinancialYear.fromDate(raw.challanDate)
+          : raw.financialYear.trim(),
       challanDate: raw.challanDate,
       company: raw.company,
       partyId: raw.partyId,
