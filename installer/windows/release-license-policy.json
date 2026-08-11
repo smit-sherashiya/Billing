@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "approved_production_host": "REPLACE_WITH_APPROVED_PRODUCTION_HOST",
+  "approved_production_key_id": "REPLACE_WITH_APPROVED_PRODUCTION_KEY_ID"
+}

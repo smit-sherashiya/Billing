@@ -4,6 +4,10 @@ No deployment is authorized or performed by Phase 7. Complete these steps only
 after the user has authenticated Wrangler, approved Worker names and domains,
 and supplied all user-owned Cloudflare identifiers.
 
+The public/private input boundary, domain policy, minimum-version policy, and
+release gate are authoritative in
+[`production_license_configuration.md`](production_license_configuration.md).
+
 ## Prerequisites
 
 1. A user-owned Cloudflare account with Workers and D1 enabled.
@@ -20,10 +24,13 @@ Copy `license_server/wrangler.deploy.example.jsonc` to the ignored
 `license_server/wrangler.deploy.jsonc`. The approved Worker and D1 deployment
 name is `speedybill`; replace the remaining `REPLACE_WITH_...` values with
 approved user-owned values. Create D1 with Wrangler and copy its returned
-database ID; no example ID is valid:
+database ID; no example ID or placeholder is valid. Do not apply production
+migrations until deployment approval. When approved, confirm both migrations
+are discovered before applying them in order:
 
 ```powershell
 npx wrangler d1 create speedybill
+npx wrangler d1 migrations list speedybill --remote --config wrangler.deploy.jsonc
 npx wrangler d1 migrations apply speedybill --remote --config wrangler.deploy.jsonc
 ```
 
@@ -36,18 +43,25 @@ domain route.
 Run the utilities in a private workstation directory:
 
 ```powershell
-npm run generate:keys
+npm run generate:keys -- generated_secrets <approved-production-key-id>
 npm run generate:admin-token
 ```
 
+Use key generation only for an explicitly approved initial key when no
+production key already exists. If an approved production key exists, use its
+escrowed public/private pair; do not regenerate or rotate it as part of this
+runbook.
+
 They write ignored files with restrictive permissions and never print the
-private value. Generate an independent cryptographically random activation-code
-pepper. Set secrets interactively; do not put values in source, documentation,
-shell history, Flutter configuration, or the Wrangler file:
+private value. Generate independent cryptographically random activation-code
+and recovery-code peppers. Set all four secrets interactively; do not put
+values in source, documentation, shell history, Flutter configuration, the
+release preflight, or the Wrangler file:
 
 ```powershell
 npx wrangler secret put LICENSE_SIGNING_PRIVATE_JWK --config wrangler.deploy.jsonc
 npx wrangler secret put ACTIVATION_CODE_PEPPER --config wrangler.deploy.jsonc
+npx wrangler secret put RECOVERY_CODE_PEPPER --config wrangler.deploy.jsonc
 npx wrangler secret put ADMIN_API_TOKEN --config wrangler.deploy.jsonc
 ```
 
@@ -64,26 +78,36 @@ npm run lint
 npx wrangler deploy --dry-run --config wrangler.deploy.jsonc
 ```
 
+The dry run must show the production `DB` binding, `PRODUCT_ID=speedybill`, the
+approved production signing key ID, the explicitly approved minimum version,
+all four required secret names, `workers_dev=false`, and the approved custom
+domain. It must not show secret values.
+
 After explicit deployment approval, deploy staging, run the full activation,
-validation, offline, suspension, reactivation, revocation, and transfer checks,
-then separately approve production deployment. Cloudflare Access should protect
-`/v1/admin/*` in addition to the bearer token.
+validation, offline, suspension, reactivation, revocation, transfer, and
+password-recovery checks, then separately approve production deployment.
+Cloudflare Access must protect `/v1/admin/*` in addition to the bearer token.
 
 ## Flutter release configuration
 
-Build only after the deployed HTTPS endpoint and public JWK are approved:
+Build only after the custom HTTPS endpoint, public JWK, production key ID, and
+tracked public policy are approved. Create the ignored four-field define file
+as described in `windows_release.md`, run preflight, then build:
 
 ```powershell
+dart run tool/release_license_preflight.dart `
+  --defines installer/windows/release-license-defines.json `
+  --policy installer/windows/release-license-policy.json
+
 flutter build windows --release `
-  --dart-define=LICENSE_API_BASE_URL=https://<approved-domain> `
-  --dart-define=LICENSE_PRODUCT_ID=speedybill `
-  --dart-define=LICENSE_KEY_ID=speedybill-staging-2026-01 `
-  --dart-define=LICENSE_VERIFY_PUBLIC_KEY=<public-jwk-or-jwk-set>
+  --build-name 1.0.0 `
+  --build-number <approved-build-number> `
+  --dart-define-from-file=installer/windows/release-license-defines.json
 ```
 
-Use a response file or CI secret-safe argument mechanism if the shell would
-damage JSON quoting. The public JWK is not secret, but the build must never
-receive a private `d` parameter, signing key, pepper, or administrator token.
+The public JWK is not secret, but the build must never receive a private `d`
+parameter, signing key, either pepper, administrator token, D1 identifier, or
+other Worker-only value.
 
 ## Key rotation and loss
 

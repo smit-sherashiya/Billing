@@ -463,7 +463,7 @@ Release builds require these compile-time values:
 LICENSE_API_BASE_URL
 LICENSE_PRODUCT_ID=speedybill
 LICENSE_VERIFY_PUBLIC_KEY
-LICENSE_KEY_ID=speedybill-staging-2026-01
+LICENSE_KEY_ID=<approved-production-key-id>
 ```
 
 The licence namespace was finalized as `speedybill` before the first server,
@@ -471,10 +471,14 @@ licence, or activation code was deployed. This does not change the legacy Dart
 package name, local database filename, or existing backup/PDF discovery paths.
 
 `LICENSE_VERIFY_PUBLIC_KEY` is a public P-256 JWK or JWK set. Private signing
-keys, the activation-code pepper, and the administrator token are Worker
-secrets and are rejected as Flutter public-key configuration. Production URLs
-must use HTTPS. See [`docs/license_deployment.md`](docs/license_deployment.md)
-and [`docs/license_api_contract.md`](docs/license_api_contract.md).
+keys, the activation-code pepper, recovery-code pepper, and administrator token
+are Worker secrets and are rejected as Flutter public-key configuration.
+Production uses the approved custom HTTPS domain; `workers.dev`, staging,
+localhost, debug, and fake endpoints are rejected by release preflight. See the
+authoritative
+[`docs/production_license_configuration.md`](docs/production_license_configuration.md),
+[`docs/license_deployment.md`](docs/license_deployment.md), and
+[`docs/license_api_contract.md`](docs/license_api_contract.md).
 
 The Flutter client uses `pointycastle` only for local ES256/P-256 signature
 verification on Dart VM/Windows. The signing private key remains exclusively

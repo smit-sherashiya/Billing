@@ -5,9 +5,11 @@ Production-oriented Cloudflare Worker and D1 implementation for the
 Flutter and is never packaged into the Windows client.
 
 Before the first deployment, its namespace was finalized with Worker and D1
-name `speedybill`, activation-code and public licence prefix `SPBL-`, and
-staging key ID `speedybill-staging-2026-01`. The Flutter package and local data
-identifiers remain unchanged because they are separate compatibility concerns.
+name `speedybill` and activation-code/public-licence prefix `SPBL-`. Staging
+uses a separate staging key ID. The production key ID and custom HTTPS domain
+remain approval-owned public inputs; do not copy staging values into production.
+The Flutter package and local data identifiers remain unchanged because they
+are separate compatibility concerns.
 
 ## Local verification
 
@@ -20,8 +22,9 @@ npm run deploy:dry-run
 ```
 
 Tests run in Cloudflare's Workers Vitest runtime with a local D1 binding and
-apply `migrations/0001_initial.sql`. They generate temporary signing keys in
-memory and contain no deployable secret.
+apply all migrations in `migrations/`, currently `0001_initial.sql` and
+`0002_password_recovery.sql`. They generate temporary signing keys in memory
+and contain no deployable secret.
 
 For an interactive local Worker, generate ignored local values first:
 
@@ -30,8 +33,9 @@ npm run generate:keys
 npm run generate:admin-token
 ```
 
-Create `license_server/.dev.vars` locally with the three required Worker secret
-names. Never commit that file. Apply and start local D1:
+Create `license_server/.dev.vars` locally with the four required Worker secret
+names: signing private JWK, activation pepper, recovery pepper, and admin token.
+Never commit that file. Apply and start local D1:
 
 ```powershell
 npm run migrate:local
@@ -97,4 +101,6 @@ requires a non-sensitive verified support reason and exact typed confirmation,
 then displays a 15-minute one-time authorization code once. The server stores
 only its HMAC and never accepts or stores a local account password or hash.
 
-See `../docs/license_deployment.md` for user-owned deployment steps.
+See `../docs/production_license_configuration.md` for the authoritative
+production contract and `../docs/license_deployment.md` for user-owned
+deployment steps.

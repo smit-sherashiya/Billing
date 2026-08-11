@@ -23,7 +23,7 @@ Activation JSON contains exactly:
   "activation_code": "SPBL-XXXXX-XXXXX-XXXXX-XXXXX",
   "product_id": "speedybill",
   "device_hash": "64 lowercase hexadecimal characters",
-  "application_version": "0.7.0+1",
+  "application_version": "1.0.0+1",
   "request_nonce": "base64url random value"
 }
 ```
@@ -42,7 +42,7 @@ a generic response that does not disclose which input failed.
 {
   "payload": "base64url exact UTF-8 JSON bytes",
   "signature": "base64url raw P-256 ECDSA signature",
-  "key_id": "speedybill-staging-2026-01"
+  "key_id": "<approved-production-key-id>"
 }
 ```
 
@@ -109,6 +109,7 @@ Worker secrets:
 
 - `LICENSE_SIGNING_PRIVATE_JWK`
 - `ACTIVATION_CODE_PEPPER`
+- `RECOVERY_CODE_PEPPER`
 - `ADMIN_API_TOKEN`
 
 Flutter may contain only the HTTPS API base URL, product ID, signing key IDs,
