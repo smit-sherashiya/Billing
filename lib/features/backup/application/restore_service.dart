@@ -94,7 +94,10 @@ class RestoreService {
         );
       }
 
-      await backupService.createWithinGate(BackupType.beforeRestore);
+      await backupService.createWithinGate(
+        BackupType.beforeRestore,
+        protectedPackagePaths: {selected.packagePath},
+      );
       final extracted = await store.extractDatabase(selected);
       final target = await databaseLifecycle.getDatabaseFile();
       final stamp = _clock().toUtc().microsecondsSinceEpoch;

@@ -50,7 +50,10 @@ class BackupService {
   Future<BackupCreationResult> create(BackupType type) =>
       gate.run(() => createWithinGate(type));
 
-  Future<BackupCreationResult> createWithinGate(BackupType type) async {
+  Future<BackupCreationResult> createWithinGate(
+    BackupType type, {
+    Set<String> protectedPackagePaths = const {},
+  }) async {
     await store.cleanupTemporaryFiles();
     final createdAt = _clock().toUtc();
     final snapshot = await store.temporaryFile('snapshot');
@@ -104,7 +107,9 @@ class BackupService {
               'The final backup package failed validation.',
         );
       }
-      final warning = await store.pruneAfterSuccessfulBackup();
+      final warning = await store.pruneAfterSuccessfulBackup(
+        protectedPackagePaths: protectedPackagePaths,
+      );
       return BackupCreationResult(
         restorePoint: validation,
         retentionWarning: warning,

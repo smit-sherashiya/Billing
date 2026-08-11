@@ -500,8 +500,10 @@ class PreviewBlockedBackupService implements BackupService {
   }
 
   @override
-  Future<BackupCreationResult> createWithinGate(BackupType type) =>
-      create(type);
+  Future<BackupCreationResult> createWithinGate(
+    BackupType type, {
+    Set<String> protectedPackagePaths = const {},
+  }) => create(type);
 }
 
 class PreviewManagedAssetRepository implements ManagedAssetRepository {

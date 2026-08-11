@@ -16,6 +16,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 
+import 'helpers/backup_test_support.dart';
+
 void main() {
   late _BackupHarness harness;
 
@@ -187,47 +189,164 @@ void main() {
     expect(await unrelated.exists(), isTrue);
   });
 
-  test('latest 30 valid backups are retained only after success', () async {
-    for (var index = 0; index < 30; index++) {
-      harness.now = DateTime.utc(2026, 1, 1).add(Duration(days: index));
-      await harness.service.create(BackupType.manual);
+  test(
+    '31st daily prunes only the oldest daily and preserves separate classes',
+    () async {
+      for (var index = 0; index < 30; index++) {
+        harness.now = DateTime.utc(2026, 1, 1).add(Duration(days: index));
+        await harness.service.create(BackupType.automatic);
+      }
+      final beforeFailure = (await harness.store.listRestorePoints())
+          .where(
+            (point) =>
+                point.canRestore &&
+                point.manifest!.type == BackupType.automatic,
+          )
+          .toList();
+      expect(beforeFailure, hasLength(30));
+      final oldestPath = beforeFailure.last.packagePath;
+      harness.now = DateTime.utc(2026, 1, 31, 1);
+      final manual = await harness.service.create(BackupType.manual);
+      harness.now = DateTime.utc(2026, 1, 31, 2);
+      final safety = await harness.service.create(BackupType.beforeRestore);
+      final unrelated = File(
+        p.join((await harness.store.dailyDirectory).path, 'client-note.txt'),
+      );
+      await unrelated.writeAsString('keep');
+      final corrupt = File(
+        p.join(
+          (await harness.store.dailyDirectory).path,
+          '${LocalBackupStore.managedPrefix}corrupt.dbbackup',
+        ),
+      );
+      await corrupt.writeAsBytes([1, 2, 3, 4]);
+
+      harness.now = DateTime.utc(2026, 2, 1);
+      final failedService = harness.serviceWithPlatform(
+        const _ThrowingPlatformService(),
+      );
+      await expectLater(
+        failedService.create(BackupType.automatic),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(
+        (await harness.store.listRestorePoints()).where(
+          (point) =>
+              point.canRestore && point.manifest!.type == BackupType.automatic,
+        ),
+        hasLength(30),
+      );
+      expect(await File(oldestPath).exists(), isTrue);
+
+      await harness.service.create(BackupType.automatic);
+      final after = await harness.store.listRestorePoints();
+      expect(
+        after.where(
+          (point) =>
+              point.canRestore && point.manifest!.type == BackupType.automatic,
+        ),
+        hasLength(30),
+      );
+      expect(await File(oldestPath).exists(), isFalse);
+      expect(await File(manual.restorePoint.packagePath).exists(), isTrue);
+      expect(await File(safety.restorePoint.packagePath).exists(), isTrue);
+      expect(
+        after.where((point) => point.manifest?.type == BackupType.manual),
+        hasLength(1),
+      );
+      expect(
+        after.where(
+          (point) => point.manifest?.type == BackupType.beforeRestore,
+        ),
+        hasLength(1),
+      );
+      expect(await corrupt.exists(), isTrue);
+      expect(await unrelated.readAsString(), 'keep');
+    },
+  );
+
+  test('monthly retention keeps the latest automatic in 12 months', () async {
+    final seeds = <BackupPackageSeed>[];
+    for (var monthIndex = 0; monthIndex < 13; monthIndex++) {
+      final month = DateTime.utc(2025, monthIndex + 1, 2, 12);
+      for (var dayOffset = 0; dayOffset < 3; dayOffset++) {
+        seeds.add((
+          type: BackupType.automatic,
+          createdAtUtc: month.add(Duration(days: dayOffset)),
+        ));
+      }
     }
-    final beforeFailure = (await harness.store.listRestorePoints())
-        .where((point) => point.canRestore)
+    final created = await seedBackupPackages(
+      database: harness.database,
+      store: harness.store,
+      packages: seeds,
+    );
+    final monthOne = created.take(3).toList();
+    final monthTwo = created.skip(3).take(3).toList();
+
+    expect(await harness.store.pruneAfterSuccessfulBackup(), isNull);
+
+    final retained = (await harness.store.listRestorePoints())
+        .where(
+          (point) =>
+              point.canRestore && point.manifest!.type == BackupType.automatic,
+        )
         .toList();
-    expect(beforeFailure, hasLength(30));
-    final oldestPath = beforeFailure.last.packagePath;
-    final unrelated = File(
-      p.join((await harness.store.dailyDirectory).path, 'client-note.txt'),
-    );
-    await unrelated.writeAsString('keep');
-
-    harness.now = DateTime.utc(2026, 2, 1);
-    final failedService = harness.serviceWithPlatform(
-      const _ThrowingPlatformService(),
-    );
-    await expectLater(
-      failedService.create(BackupType.manual),
-      throwsA(isA<FileSystemException>()),
-    );
+    final retainedMonths = retained.map((point) {
+      final india = indiaTime(point.manifest!.createdAtUtc);
+      return '${india.year}-${india.month}';
+    }).toSet();
+    expect(retainedMonths, hasLength(12));
     expect(
-      (await harness.store.listRestorePoints()).where(
-        (point) => point.canRestore,
-      ),
-      hasLength(30),
+      monthOne.every((point) => !File(point.packagePath).existsSync()),
+      isTrue,
     );
-    expect(await File(oldestPath).exists(), isTrue);
-
-    await harness.service.create(BackupType.manual);
-    expect(
-      (await harness.store.listRestorePoints()).where(
-        (point) => point.canRestore,
-      ),
-      hasLength(30),
-    );
-    expect(await File(oldestPath).exists(), isFalse);
-    expect(await unrelated.readAsString(), 'keep');
+    expect(File(monthTwo.last.packagePath).existsSync(), isTrue);
+    expect(File(monthTwo.first.packagePath).existsSync(), isFalse);
+    expect(retained, hasLength(32));
   });
+
+  test(
+    'retention delete failure keeps valid packages and returns a warning',
+    () async {
+      final store = LocalBackupStore(
+        location: BackupStoreLocation(
+          rootDirectory: () async =>
+              Directory(p.join(harness.root.path, 'delete-failure-store')),
+        ),
+        retentionDeleter: (file) async {
+          throw FileSystemException('Synthetic locked backup.', file.path);
+        },
+        clock: () => harness.now,
+      );
+      final created = await seedBackupPackages(
+        database: harness.database,
+        store: store,
+        packages: List.generate(
+          31,
+          (index) => (
+            type: BackupType.automatic,
+            createdAtUtc: DateTime.utc(2026, 1, index + 1, 12),
+          ),
+        ),
+      );
+
+      final warning = await store.pruneAfterSuccessfulBackup();
+
+      expect(
+        warning,
+        'The new backup is safe, but older backups could not be pruned.',
+      );
+      expect(
+        created.every((point) => File(point.packagePath).existsSync()),
+        isTrue,
+      );
+      expect(
+        (await store.listRestorePoints()).where((point) => point.canRestore),
+        hasLength(31),
+      );
+    },
+  );
 
   test('repeated Backup Now clicks never run concurrently', () async {
     final platform = _BlockingPlatformService();

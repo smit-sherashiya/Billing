@@ -33,6 +33,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 
 import 'helpers/challan_test_data.dart';
+import 'helpers/backup_test_support.dart';
 import 'helpers/image_test_data.dart';
 import 'helpers/master_test_data.dart';
 import 'helpers/test_data.dart';
@@ -170,6 +171,64 @@ void main() {
   });
 
   test(
+    'selected old restore point survives safety-backup retention and restores',
+    () async {
+      final harness = await _RestoreHarness.create();
+      addTearDown(harness.dispose);
+      await harness.populateRealisticData();
+      final selectedState = await harness.state();
+      final seeded = await seedBackupPackages(
+        database: harness.database,
+        store: harness.store,
+        packages: List.generate(
+          31,
+          (index) => (
+            type: BackupType.automatic,
+            createdAtUtc: DateTime.utc(2026, 1, index + 1, 12),
+          ),
+        ),
+      );
+      final selected = seeded.first;
+      await DriftPartyRepository(harness.database).add(
+        validParty(
+          partyName: 'Must Be Removed By Restore',
+          mobileNumber: '9988776655',
+          gstRegistered: false,
+          gstin: null,
+          pan: null,
+        ),
+      );
+
+      final result = await harness.restore.restore(
+        restorePoint: selected,
+        userId: 1,
+        password: 'current-password',
+      );
+
+      expect(result.success, isTrue);
+      expect(result.requiresRestart, isTrue);
+      expect(await File(selected.packagePath).exists(), isTrue);
+      expect(await harness.stateFromFile(), selectedState);
+      final points = await harness.store.listRestorePoints();
+      expect(
+        points.where(
+          (point) =>
+              point.canRestore && point.manifest!.type == BackupType.automatic,
+        ),
+        hasLength(31),
+      );
+      expect(
+        points.where(
+          (point) =>
+              point.canRestore &&
+              point.manifest!.type == BackupType.beforeRestore,
+        ),
+        hasLength(1),
+      );
+    },
+  );
+
+  test(
     'future schema and corrupted restore points are rejected safely',
     () async {
       final harness = await _RestoreHarness.create();
@@ -201,6 +260,33 @@ void main() {
       expect(restoreResult.success, isFalse);
       expect(restoreResult.requiresRestart, isFalse);
       expect(harness.lifecycle.isClosed, isFalse);
+    },
+  );
+
+  test(
+    'unavailable selected restore file fails before safety backup',
+    () async {
+      final harness = await _RestoreHarness.create();
+      addTearDown(harness.dispose);
+      await harness.populateRealisticData();
+      final selected = await harness.backups.create(BackupType.manual);
+      await File(selected.restorePoint.packagePath).delete();
+
+      final result = await harness.restore.restore(
+        restorePoint: selected.restorePoint,
+        userId: 1,
+        password: 'current-password',
+      );
+
+      expect(result.success, isFalse);
+      expect(result.requiresRestart, isFalse);
+      expect(harness.lifecycle.isClosed, isFalse);
+      expect(
+        (await harness.store.listRestorePoints()).where(
+          (point) => point.manifest?.type == BackupType.beforeRestore,
+        ),
+        isEmpty,
+      );
     },
   );
 }

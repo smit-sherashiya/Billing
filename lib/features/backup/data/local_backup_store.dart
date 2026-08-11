@@ -47,9 +47,12 @@ class SqliteValidationResult {
 class LocalBackupStore {
   LocalBackupStore({
     BackupStoreLocation location = const BackupStoreLocation(),
-    this.maximumBackups = 30,
+    this.maximumDailyBackups = 30,
+    this.maximumMonthlyBackups = 12,
+    Future<void> Function(File file)? retentionDeleter,
     DateTime Function()? clock,
   }) : _location = location,
+       _retentionDeleter = retentionDeleter ?? _deleteFile,
        _clock = clock ?? DateTime.now;
 
   static const databaseEntryName = 'database.sqlite';
@@ -59,7 +62,9 @@ class LocalBackupStore {
   static const backupExtension = '.dbbackup';
 
   final BackupStoreLocation _location;
-  final int maximumBackups;
+  final int maximumDailyBackups;
+  final int maximumMonthlyBackups;
+  final Future<void> Function(File file) _retentionDeleter;
   final DateTime Function() _clock;
 
   Future<Directory> get rootDirectory => _location.root();
@@ -341,16 +346,44 @@ class LocalBackupStore {
     return points;
   }
 
-  Future<String?> pruneAfterSuccessfulBackup() async {
+  Future<String?> pruneAfterSuccessfulBackup({
+    Set<String> protectedPackagePaths = const {},
+  }) async {
     try {
       final valid = (await listRestorePoints())
           .where((point) => point.canRestore)
           .toList();
-      if (valid.length <= maximumBackups) return null;
-      for (final point in valid.skip(maximumBackups)) {
+      final automatic =
+          valid
+              .where((point) => point.manifest!.type == BackupType.automatic)
+              .toList()
+            ..sort(
+              (a, b) =>
+                  b.manifest!.createdAtUtc.compareTo(a.manifest!.createdAtUtc),
+            );
+      final retained = <String>{
+        ...automatic
+            .take(maximumDailyBackups)
+            .map((point) => _pathKey(point.packagePath)),
+      };
+      final representedMonths = <String>{};
+      for (final point in automatic) {
+        final month = _indiaMonthKey(point.manifest!.createdAtUtc);
+        if (!representedMonths.add(month)) continue;
+        if (representedMonths.length > maximumMonthlyBackups) break;
+        retained.add(_pathKey(point.packagePath));
+      }
+      if (retained.isEmpty && automatic.isNotEmpty) {
+        // Retention settings must never remove the only valid recovery point.
+        retained.add(_pathKey(automatic.first.packagePath));
+      }
+      retained.addAll(protectedPackagePaths.map(_pathKey));
+
+      for (final point in automatic) {
+        if (retained.contains(_pathKey(point.packagePath))) continue;
         final file = File(point.packagePath);
         if (await isManagedPackage(file) && await file.exists()) {
-          await file.delete();
+          await _retentionDeleter(file);
         }
       }
       return null;
@@ -374,6 +407,19 @@ class LocalBackupStore {
 
   bool _hasManagedPrefix(String name) =>
       name.startsWith(managedPrefix) || name.startsWith(legacyManagedPrefix);
+
+  String _indiaMonthKey(DateTime utc) {
+    final local = indiaTime(utc);
+    return '${local.year.toString().padLeft(4, '0')}-'
+        '${local.month.toString().padLeft(2, '0')}';
+  }
+
+  String _pathKey(String path) {
+    final normalized = p.normalize(p.absolute(path));
+    return Platform.isWindows ? normalized.toLowerCase() : normalized;
+  }
+
+  static Future<void> _deleteFile(File file) => file.delete();
 
   Future<bool> _isInsideTemporary(File file) async {
     final temporary = p.normalize(p.absolute((await temporaryDirectory).path));

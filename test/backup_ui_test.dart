@@ -469,8 +469,10 @@ class _UiControllableBackupService implements BackupService {
   Future<BackupCreationResult?> createAutomaticIfEligible() async => null;
 
   @override
-  Future<BackupCreationResult> createWithinGate(BackupType type) =>
-      create(type);
+  Future<BackupCreationResult> createWithinGate(
+    BackupType type, {
+    Set<String> protectedPackagePaths = const {},
+  }) => create(type);
 
   @override
   Future<BackupRestorePoint?> latestSuccessfulBackup() async => latest;
