@@ -53,18 +53,46 @@ class LocalChallanPdfService implements ChallanPdfService {
         margin: const pw.EdgeInsets.all(14),
         build: (context) => pw.Column(
           children: [
-            pw.Expanded(child: _buildCopy(layout.copies.first, logo)),
+            pw.Expanded(child: _withCancelledMark(layout.copies.first, logo)),
             pw.Container(
               height: 8,
               alignment: pw.Alignment.center,
               child: pw.Container(height: 0.7, color: PdfColors.grey700),
             ),
-            pw.Expanded(child: _buildCopy(layout.copies.last, logo)),
+            pw.Expanded(child: _withCancelledMark(layout.copies.last, logo)),
           ],
         ),
       ),
     );
     return document.save();
+  }
+
+  pw.Widget _withCancelledMark(
+    ChallanPdfCopyLayout copy,
+    pw.MemoryImage? logo,
+  ) {
+    final content = _buildCopy(copy, logo);
+    if (copy.challan.status != ChallanStatus.cancelled) return content;
+    return pw.Stack(
+      children: [
+        content,
+        pw.Positioned.fill(
+          child: pw.Center(
+            child: pw.Transform.rotate(
+              angle: -0.45,
+              child: pw.Text(
+                'CANCELLED',
+                style: pw.TextStyle(
+                  color: PdfColors.grey400,
+                  fontSize: 42,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   @override

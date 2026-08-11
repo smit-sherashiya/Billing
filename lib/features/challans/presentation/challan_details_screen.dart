@@ -29,6 +29,8 @@ class _ChallanDetailsScreenState extends ConsumerState<ChallanDetailsScreen> {
   bool _working = false;
   String? _canonicalPdfPath;
   bool _canonicalPdfExists = false;
+  String? _linkedBillPdfPath;
+  bool _linkedBillPdfExists = false;
   Bill? _linkedBill;
 
   @override
@@ -51,6 +53,8 @@ class _ChallanDetailsScreenState extends ConsumerState<ChallanDetailsScreen> {
     if (challan == null) {
       _canonicalPdfPath = null;
       _canonicalPdfExists = false;
+      _linkedBillPdfPath = null;
+      _linkedBillPdfExists = false;
       return null;
     }
     _linkedBill = await ref
@@ -66,6 +70,22 @@ class _ChallanDetailsScreenState extends ConsumerState<ChallanDetailsScreen> {
     _canonicalPdfPath = path;
     _canonicalPdfExists =
         challan.currentPdfPath != null && File(path).existsSync();
+    final linkedBill = _linkedBill;
+    if (linkedBill == null || linkedBill.isDraft) {
+      _linkedBillPdfPath = null;
+      _linkedBillPdfExists = false;
+    } else {
+      final linkedPath = await ref
+          .read(documentPdfStorageServiceProvider)
+          .latestFilePath(
+            kind: PdfDocumentKind.bill,
+            financialYear: linkedBill.financialYear,
+            documentNumber: linkedBill.documentNumber,
+          );
+      _linkedBillPdfPath = linkedPath;
+      _linkedBillPdfExists =
+          linkedBill.currentPdfPath != null && File(linkedPath).existsSync();
+    }
     return challan;
   }
 
@@ -139,6 +159,37 @@ class _ChallanDetailsScreenState extends ConsumerState<ChallanDetailsScreen> {
     }
   }
 
+  Future<void> _openCancelledPdfs() async {
+    final challanPath = _canonicalPdfPath;
+    final billPath = _linkedBillPdfPath;
+    if (challanPath == null ||
+        billPath == null ||
+        !File(challanPath).existsSync() ||
+        !File(billPath).existsSync()) {
+      if (!mounted) return;
+      setState(() {
+        _canonicalPdfExists = File(challanPath ?? '').existsSync();
+        _linkedBillPdfExists = File(billPath ?? '').existsSync();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('A cancelled PDF is missing. Retry both PDFs.'),
+        ),
+      );
+      return;
+    }
+    try {
+      final storage = ref.read(documentPdfStorageServiceProvider);
+      await storage.openPdf(challanPath);
+      await storage.openPdf(billPath);
+    } on Object catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not open the cancelled PDFs: $error')),
+      );
+    }
+  }
+
   Future<void> _openFolder(Challan challan) async {
     try {
       await ref
@@ -157,49 +208,80 @@ class _ChallanDetailsScreenState extends ConsumerState<ChallanDetailsScreen> {
   }
 
   Future<void> _cancel(Challan challan) async {
-    final reason = TextEditingController();
-    final confirmed = await showDialog<bool>(
+    var reason = '';
+    final linkedBill = _linkedBill;
+    final value = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Cancel Challan ${challan.documentNumber}?'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'The record, number, snapshots, revisions and PDF history will '
-              'be preserved. This number will never be reused.',
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text('Cancel Challan ${challan.documentNumber}?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                linkedBill == null
+                    ? 'This Challan will remain in History and its document '
+                          'number will be preserved. This action cannot be undone.'
+                    : 'Bill ${linkedBill.documentNumber} is linked. Both the '
+                          'Challan and Bill will be cancelled. Their document '
+                          'numbers and history will be preserved. This action '
+                          'cannot be undone.',
+              ),
+              const SizedBox(height: SpeedySpacing.md),
+              TextField(
+                onChanged: (value) => setDialogState(() => reason = value),
+                maxLength: 180,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Cancellation reason',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(
+                linkedBill == null ? 'Keep Challan' : 'Keep Documents',
+              ),
             ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: reason,
-              maxLength: 180,
-              maxLines: 3,
-              decoration: const InputDecoration(
-                labelText: 'Cancellation reason (optional)',
+            FilledButton(
+              onPressed: reason.trim().isEmpty
+                  ? null
+                  : () => Navigator.pop(context, reason.trim()),
+              child: Text(
+                linkedBill == null ? 'Cancel Challan' : 'Cancel Both',
               ),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep Challan'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Cancel Challan'),
-          ),
-        ],
       ),
     );
-    final value = reason.text;
-    reason.dispose();
-    if (confirmed != true) return;
-    await ref
-        .read(challanApplicationServiceProvider)
-        .cancel(challan.id, reason: value);
-    if (mounted) setState(_reload);
+    if (value == null) return;
+    setState(() => _working = true);
+    try {
+      final outcome = await ref
+          .read(challanApplicationServiceProvider)
+          .cancel(challan.id, reason: value);
+      if (!mounted) return;
+      if (outcome.pdfError != null || outcome.linkedBillPdfError != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Cancellation was saved, but a cancelled PDF needs retry.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _working = false;
+          _reload();
+        });
+      }
+    }
   }
 
   @override
@@ -245,62 +327,98 @@ class _ChallanDetailsScreenState extends ConsumerState<ChallanDetailsScreen> {
                 actions: [_statusChip(challan)],
               ),
               const SizedBox(height: SpeedySpacing.md),
-              Wrap(
-                spacing: SpeedySpacing.xs,
-                runSpacing: SpeedySpacing.xs,
-                children: [
-                  FilledButton.icon(
-                    onPressed: challan.canEdit && !_working
-                        ? () => context.push('/challans/${challan.id}/edit')
-                        : null,
-                    icon: const Icon(Icons.edit_outlined),
-                    label: const Text('Edit'),
-                  ),
-                  OutlinedButton.icon(
-                    key: const Key('challan-linked-bill-action'),
-                    onPressed:
-                        challan.status != ChallanStatus.cancelled &&
-                            hasCurrentPdf &&
-                            !_working
-                        ? () => _linkedBill == null
-                              ? context.push('/challans/${challan.id}/bill')
-                              : context.pushReplacement(
-                                  '/bills/${_linkedBill!.id}',
-                                )
-                        : null,
-                    icon: const Icon(Icons.receipt_long_outlined),
-                    label: Text(
-                      _linkedBill == null ? 'Create Bill' : 'Open Bill',
+              if (challan.status == ChallanStatus.cancelled)
+                SpeedyCancelledStatusPanel(
+                  title: _linkedBill == null
+                      ? 'CHALLAN ${challan.documentNumber}'
+                      : 'CHALLAN ${challan.documentNumber} + BILL ${_linkedBill!.documentNumber}',
+                  message: _linkedBill == null
+                      ? 'This Challan remains preserved in History.'
+                      : 'Both linked documents have been cancelled.',
+                  cancelledOnLabel:
+                      'Cancelled on ${DateFormat('dd MMM yyyy').format(challan.updatedAt.toLocal())}',
+                  onViewHistory: _working
+                      ? null
+                      : () =>
+                            context.push('/history/transactions/${challan.id}'),
+                  onOpenPdf: !_working && hasCurrentPdf
+                      ? (_linkedBill == null
+                            ? _openPdf
+                            : (_linkedBillPdfExists
+                                  ? _openCancelledPdfs
+                                  : null))
+                      : null,
+                  openPdfLabel: _linkedBill == null ? 'Open PDF' : 'Open PDFs',
+                  onPrintPdf: !_working && hasCurrentPdf
+                      ? () => _print(challan)
+                      : null,
+                  onRetryPdf:
+                      !hasCurrentPdf ||
+                          (_linkedBill != null && !_linkedBillPdfExists)
+                      ? (_working ? null : _regenerate)
+                      : null,
+                  retryPdfLabel: _linkedBill == null
+                      ? 'Retry PDF'
+                      : 'Retry PDFs',
+                )
+              else
+                Wrap(
+                  spacing: SpeedySpacing.xs,
+                  runSpacing: SpeedySpacing.xs,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: challan.canEdit && !_working
+                          ? () => context.push('/challans/${challan.id}/edit')
+                          : null,
+                      icon: const Icon(Icons.edit_outlined),
+                      label: const Text('Edit'),
                     ),
-                  ),
-                  if (hasCurrentPdf)
-                    _DocumentOutputGroup(
-                      onOpen: _working ? null : _openPdf,
-                      onOpenFolder: _working
-                          ? null
-                          : () => _openFolder(challan),
-                      onPrint: _working ? null : () => _print(challan),
+                    OutlinedButton.icon(
+                      key: const Key('challan-linked-bill-action'),
+                      onPressed:
+                          challan.status != ChallanStatus.cancelled &&
+                              hasCurrentPdf &&
+                              !_working
+                          ? () => _linkedBill == null
+                                ? context.push('/challans/${challan.id}/bill')
+                                : context.pushReplacement(
+                                    '/bills/${_linkedBill!.id}',
+                                  )
+                          : null,
+                      icon: const Icon(Icons.receipt_long_outlined),
+                      label: Text(
+                        _linkedBill == null ? 'Create Bill' : 'Open Bill',
+                      ),
                     ),
-                  if (hasCurrentPdf)
+                    if (hasCurrentPdf)
+                      _DocumentOutputGroup(
+                        onOpen: _working ? null : _openPdf,
+                        onOpenFolder: _working
+                            ? null
+                            : () => _openFolder(challan),
+                        onPrint: _working ? null : () => _print(challan),
+                      ),
+                    if (hasCurrentPdf)
+                      TextButton.icon(
+                        onPressed: _working ? null : _regenerate,
+                        icon: const Icon(Icons.refresh, size: 18),
+                        label: const Text('Regenerate PDF'),
+                      ),
                     TextButton.icon(
-                      onPressed: _working ? null : _regenerate,
-                      icon: const Icon(Icons.refresh, size: 18),
-                      label: const Text('Regenerate PDF'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: Theme.of(context).colorScheme.error,
+                      ),
+                      onPressed:
+                          challan.status != ChallanStatus.cancelled && !_working
+                          ? () => _cancel(challan)
+                          : null,
+                      icon: const Icon(Icons.cancel_outlined),
+                      label: const Text('Cancel'),
                     ),
-                  TextButton.icon(
-                    style: TextButton.styleFrom(
-                      foregroundColor: Theme.of(context).colorScheme.error,
-                    ),
-                    onPressed:
-                        challan.status == ChallanStatus.billPending && !_working
-                        ? () => _cancel(challan)
-                        : null,
-                    icon: const Icon(Icons.cancel_outlined),
-                    label: const Text('Cancel'),
-                  ),
-                ],
-              ),
-              if (!hasCurrentPdf) ...[
+                  ],
+                ),
+              if (!hasCurrentPdf &&
+                  challan.status != ChallanStatus.cancelled) ...[
                 const SizedBox(height: SpeedySpacing.md),
                 SpeedyInlineFeedback(
                   key: const Key('challan-pdf-unavailable'),

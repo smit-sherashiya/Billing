@@ -112,7 +112,11 @@ class DriftChallanRepository implements ChallanRepository {
   }
 
   @override
-  Future<Challan> update(int id, ChallanDraft raw) async {
+  Future<Challan> update(
+    int id,
+    ChallanDraft raw, {
+    LinkedChallanUpdate? updateLinkedDocuments,
+  }) async {
     final existing = await getById(id);
     if (existing == null) {
       throw StateError('Challan $id was not found.');
@@ -170,6 +174,7 @@ class DriftChallanRepository implements ChallanRepository {
         documentNumber: existing.documentNumber,
         revision: revision,
         draft: draft,
+        status: existing.status,
         createdAt: existing.createdAt,
         updatedAt: now,
       );
@@ -181,6 +186,7 @@ class DriftChallanRepository implements ChallanRepository {
         financialYear: existing.financialYear,
         documentNumber: existing.documentNumber,
       );
+      await updateLinkedDocuments?.call(updated);
     });
     return (await getById(id))!;
   }
@@ -203,6 +209,9 @@ class DriftChallanRepository implements ChallanRepository {
 
       final now = _clock().toUtc();
       final cleanReason = _cleanRemarks(reason);
+      if (cleanReason == null) {
+        throw ArgumentError('A cancellation reason is required.');
+      }
       if (!billIsCancelled) {
         await _cancelLinkedBill(linkedBill, cleanReason, now);
       }
@@ -248,6 +257,10 @@ class DriftChallanRepository implements ChallanRepository {
           documentNumber: existing.documentNumber,
         );
       }
+      await (_database.update(_database.generatedDocuments)..where(
+            (row) => row.challanId.equals(id) & row.isCurrent.equals(true),
+          ))
+          .write(const GeneratedDocumentsCompanion(isCurrent: Value(false)));
       return (await getById(id))!;
     });
   }
@@ -604,6 +617,7 @@ class DriftChallanRepository implements ChallanRepository {
     required int documentNumber,
     required int revision,
     required ChallanDraft draft,
+    ChallanStatus status = ChallanStatus.billPending,
     required DateTime createdAt,
     required DateTime updatedAt,
   }) {
@@ -612,7 +626,7 @@ class DriftChallanRepository implements ChallanRepository {
       financialYear: draft.financialYear,
       documentNumber: documentNumber,
       challanDate: draft.challanDate.toUtc(),
-      status: ChallanStatus.billPending,
+      status: status,
       currentRevision: revision,
       company: draft.company,
       partyId: draft.partyId,

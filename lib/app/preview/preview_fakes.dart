@@ -691,7 +691,11 @@ class PreviewChallanRepository implements ChallanRepository {
   }
 
   @override
-  Future<Challan> update(int id, ChallanDraft draft) async {
+  Future<Challan> update(
+    int id,
+    ChallanDraft draft, {
+    LinkedChallanUpdate? updateLinkedDocuments,
+  }) async {
     final index = items.indexWhere((value) => value.id == id);
     final old = items[index];
     final item = Challan(
@@ -713,6 +717,7 @@ class PreviewChallanRepository implements ChallanRepository {
       createdAt: old.createdAt,
       updatedAt: PreviewSampleData.now,
     );
+    await updateLinkedDocuments?.call(item);
     items[index] = item;
     return item;
   }

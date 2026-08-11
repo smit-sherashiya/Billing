@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dreamt_billing/features/bills/data/local_bill_pdf_service.dart';
+import 'package:dreamt_billing/features/bills/domain/bill.dart';
 import 'package:dreamt_billing/features/bills/domain/bill_validation_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -10,6 +11,29 @@ import 'helpers/challan_test_data.dart';
 import 'helpers/image_test_data.dart';
 
 void main() {
+  test(
+    'cancelled Bill is visibly marked without changing A4 geometry',
+    () async {
+      final bytes = await LocalBillPdfService().buildPdf(
+        testBill(
+          status: BillStatus.cancelled,
+          cancellationReason: 'Customer cancelled order',
+          revision: 3,
+        ),
+      );
+      final source = latin1.decode(bytes, allowInvalid: true);
+
+      expect('[(CANCELLED)]'.allMatches(source), hasLength(1));
+      expect(RegExp(r'/Type\s*/Page\b').allMatches(source), hasLength(1));
+      expect(
+        RegExp(
+          r'/MediaBox\s*\[0 0 595\.2755[0-9]* 841\.8897[0-9]*\]',
+        ).hasMatch(source),
+        isTrue,
+      );
+    },
+  );
+
   test('same-state Bill is exactly one A4 page without IGST', () async {
     final service = LocalBillPdfService();
     final bytes = await service.buildPdf(testBill());

@@ -15,10 +15,34 @@ class BillLinkedUpdateHook implements LinkedBillUpdateHook {
   final BillPdfService _pdfService;
 
   @override
-  Future<LinkedBillUpdateOutcome> onChallanEdited(Challan challan) async {
+  Future<LinkedBillUpdateOutcome> synchronizeForChallanEdit(
+    Challan challan,
+  ) async {
     final bill = await _repository.syncFromChallan(challan);
-    if (bill == null || bill.status != BillStatus.finalised) {
+    return LinkedBillUpdateOutcome(billUpdated: bill != null);
+  }
+
+  @override
+  Future<LinkedBillUpdateOutcome> regenerateAfterChallanEdit(Challan challan) =>
+      _regenerateCurrentBill(challan, requireFinalised: true);
+
+  @override
+  Future<LinkedBillUpdateOutcome> regenerateAfterCancellation(
+    Challan challan,
+  ) => _regenerateCurrentBill(challan, requireFinalised: false);
+
+  Future<LinkedBillUpdateOutcome> _regenerateCurrentBill(
+    Challan challan, {
+    required bool requireFinalised,
+  }) async {
+    final bill = await _repository.getByChallanId(challan.id);
+    if (bill == null ||
+        (requireFinalised && bill.status != BillStatus.finalised)) {
       return LinkedBillUpdateOutcome(billUpdated: bill != null);
+    }
+    if (bill.rate == null || bill.calculation == null) {
+      // A never-finalised Draft Bill has no canonical PDF to replace.
+      return const LinkedBillUpdateOutcome(billUpdated: true);
     }
     try {
       final generated = await _pdfService.generateAndSave(bill);

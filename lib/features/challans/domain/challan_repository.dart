@@ -1,9 +1,15 @@
 import 'challan.dart';
 
+typedef LinkedChallanUpdate = Future<void> Function(Challan challan);
+
 abstract interface class ChallanRepository {
   Future<Challan> create(ChallanDraft draft, {required String saveToken});
 
-  Future<Challan> update(int id, ChallanDraft draft);
+  Future<Challan> update(
+    int id,
+    ChallanDraft draft, {
+    LinkedChallanUpdate? updateLinkedDocuments,
+  });
 
   Future<Challan> cancel(int id, {String? reason});
 

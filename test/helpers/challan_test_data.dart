@@ -140,6 +140,9 @@ Challan testChallan({
   String? logoAssetId,
   String? metresOverride,
   int revision = 1,
+  ChallanStatus status = ChallanStatus.billPending,
+  String? cancellationReason,
+  DateTime? updatedAt,
   CompanySnapshot? company,
 }) {
   final entries = testTakaEntries(
@@ -152,7 +155,7 @@ Challan testChallan({
     financialYear: '2026-27',
     documentNumber: 42,
     challanDate: DateTime.utc(2026, 8, 1),
-    status: ChallanStatus.billPending,
+    status: status,
     currentRevision: revision,
     company:
         company ??
@@ -164,7 +167,8 @@ Challan testChallan({
     takaEntries: entries,
     declaration: declaration,
     remarks: remarks,
+    cancellationReason: cancellationReason,
     createdAt: DateTime.utc(2026, 8, 1),
-    updatedAt: DateTime.utc(2026, 8, 1),
+    updatedAt: updatedAt ?? DateTime.utc(2026, 8, 1),
   );
 }

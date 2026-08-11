@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:dreamt_billing/features/bills/data/local_bill_pdf_service.dart';
+import 'package:dreamt_billing/features/bills/domain/bill.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers/bill_test_data.dart';
@@ -43,6 +44,11 @@ void main() {
         rate: '1.00',
       ),
       'bill_missing_optional_fields.pdf': testBill(missingOptionalFields: true),
+      'bill_cancelled.pdf': testBill(
+        status: BillStatus.cancelled,
+        cancellationReason: 'Cancelled fixture',
+        revision: 3,
+      ),
     };
     for (final entry in fixtures.entries) {
       final bytes = await service.buildPdf(entry.value);

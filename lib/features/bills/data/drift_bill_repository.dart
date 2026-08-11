@@ -33,18 +33,11 @@ class DriftBillRepository implements BillRepository {
     final existing = await getByChallanId(challan.id);
     if (existing != null) return existing;
 
-    final state = challan.party.billingState?.trim();
-    final stateCode = challan.party.billingStateCode?.trim();
-    final placeOfSupplyState = state?.isNotEmpty == true
-        ? state!
-        : challan.company.state;
-    final placeOfSupplyStateCode = stateCode?.isNotEmpty == true
-        ? stateCode!
-        : challan.company.stateCode;
+    final placeOfSupply = _placeOfSupply(challan, challan.company);
     final taxErrors = _validationService.validateV1TaxPolicy(
       gstRateBasisPoints: challan.quality.gstRateBasisPoints,
       sellerStateCode: challan.company.stateCode,
-      placeOfSupplyStateCode: placeOfSupplyStateCode,
+      placeOfSupplyStateCode: placeOfSupply.stateCode,
     );
     if (taxErrors.isNotEmpty) throw BillValidationException(taxErrors);
 
@@ -80,8 +73,8 @@ class DriftBillRepository implements BillRepository {
                 supplyDate: _date(challan.challanDate),
                 dueDays: 0,
                 dueDate: billDate,
-                placeOfSupplyState: placeOfSupplyState,
-                placeOfSupplyStateCode: placeOfSupplyStateCode,
+                placeOfSupplyState: placeOfSupply.state,
+                placeOfSupplyStateCode: placeOfSupply.stateCode,
                 createdAt: now,
                 updatedAt: now,
               ),
@@ -246,12 +239,13 @@ class DriftBillRepository implements BillRepository {
       }
       final now = _clock().toUtc();
       final company = await _enrichLegacyCompany(challan.company);
+      final placeOfSupply = _placeOfSupply(challan, company);
       final taxErrors = _validationService.validatePersistedTaxPolicy(existing)
         ..addAll(
           _validationService.validateV1TaxPolicy(
             gstRateBasisPoints: challan.quality.gstRateBasisPoints,
             sellerStateCode: company.stateCode,
-            placeOfSupplyStateCode: existing.placeOfSupplyStateCode,
+            placeOfSupplyStateCode: placeOfSupply.stateCode,
           ),
         );
       if (taxErrors.isNotEmpty) throw BillValidationException(taxErrors);
@@ -262,7 +256,7 @@ class DriftBillRepository implements BillRepository {
               ratePaisePerMetre: existing.rate!.paisePerMetre,
               gstRateBasisPoints: challan.quality.gstRateBasisPoints,
               sellerStateCode: company.stateCode,
-              placeOfSupplyStateCode: existing.placeOfSupplyStateCode,
+              placeOfSupplyStateCode: placeOfSupply.stateCode,
             );
       await (_database.update(
         _database.bills,
@@ -281,6 +275,8 @@ class DriftBillRepository implements BillRepository {
           challanDate: Value(_date(challan.challanDate)),
           totalTaka: Value(challan.totalTaka),
           totalMetresHundredths: Value(challan.totalMetresHundredths),
+          placeOfSupplyState: Value(placeOfSupply.state),
+          placeOfSupplyStateCode: Value(placeOfSupply.stateCode),
           taxableAmountPaise: Value(calculation?.taxableAmountPaise),
           cgstPaise: Value(calculation?.cgstPaise),
           sgstPaise: Value(calculation?.sgstPaise),
@@ -510,6 +506,20 @@ class DriftBillRepository implements BillRepository {
       ifscCode: profile.ifscCode,
       branch: profile.branch,
       invoiceTerms: profile.invoiceTerms,
+    );
+  }
+
+  ({String state, String stateCode}) _placeOfSupply(
+    Challan challan,
+    CompanySnapshot company,
+  ) {
+    final partyState = challan.party.billingState?.trim();
+    final partyStateCode = challan.party.billingStateCode?.trim();
+    return (
+      state: partyState?.isNotEmpty == true ? partyState! : company.state,
+      stateCode: partyStateCode?.isNotEmpty == true
+          ? partyStateCode!
+          : company.stateCode,
     );
   }
 

@@ -197,37 +197,61 @@ class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
   }
 
   Future<void> _cancel(Bill bill) async {
-    final reason = TextEditingController();
-    final confirmed = await showDialog<bool>(
+    var reason = '';
+    final value = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Cancel Bill?'),
-        content: TextField(
-          controller: reason,
-          maxLines: 3,
-          decoration: const InputDecoration(
-            labelText: 'Cancellation reason (optional)',
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text('Cancel Bill ${bill.documentNumber}?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Challan ${bill.documentNumber} is linked. Both the Challan '
+                'and Bill will be cancelled. Their document numbers and '
+                'history will be preserved. This action cannot be undone.',
+              ),
+              const SizedBox(height: SpeedySpacing.md),
+              TextField(
+                onChanged: (value) => setDialogState(() => reason = value),
+                maxLength: 180,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Cancellation reason',
+                ),
+              ),
+            ],
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Keep Documents'),
+            ),
+            FilledButton(
+              onPressed: reason.trim().isEmpty
+                  ? null
+                  : () => Navigator.pop(context, reason.trim()),
+              child: const Text('Cancel Both'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep Bill'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Cancel Bill'),
-          ),
-        ],
       ),
     );
-    if (confirmed == true) {
+    if (value == null) return;
+    setState(() => _working = true);
+    try {
       await ref
           .read(billApplicationServiceProvider)
-          .cancel(bill.id, reason: reason.text);
-      if (mounted) setState(_reload);
+          .cancel(bill.id, reason: value);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _working = false;
+          _reload();
+        });
+      }
     }
-    reason.dispose();
   }
 
   @override
@@ -280,7 +304,9 @@ class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
               ),
               const SizedBox(height: SpeedySpacing.md),
               _actions(context, bill, hasCurrentPdf, taxSupported),
-              if (!bill.isDraft && !hasCurrentPdf) ...[
+              if (!bill.isDraft &&
+                  !hasCurrentPdf &&
+                  bill.status != BillStatus.cancelled) ...[
                 const SizedBox(height: SpeedySpacing.md),
                 SpeedyInlineFeedback(
                   key: const Key('bill-pdf-unavailable'),
@@ -343,6 +369,22 @@ class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
     bool hasCurrentPdf,
     bool taxSupported,
   ) {
+    if (bill.status == BillStatus.cancelled) {
+      return SpeedyCancelledStatusPanel(
+        title: 'CHALLAN ${bill.documentNumber} + BILL ${bill.documentNumber}',
+        message: 'Both linked documents have been cancelled.',
+        cancelledOnLabel:
+            'Cancelled on ${DateFormat('dd MMM yyyy').format(bill.updatedAt.toLocal())}',
+        onViewHistory: _working
+            ? null
+            : () => context.push('/history/transactions/${bill.challanId}'),
+        onOpenPdf: !_working && hasCurrentPdf ? _openPdf : null,
+        onPrintPdf: !_working && hasCurrentPdf && taxSupported
+            ? () => _print(bill)
+            : null,
+        onRetryPdf: !hasCurrentPdf ? (_working ? null : _regenerate) : null,
+      );
+    }
     return Wrap(
       spacing: SpeedySpacing.xs,
       runSpacing: SpeedySpacing.xs,

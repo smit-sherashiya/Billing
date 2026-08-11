@@ -67,11 +67,37 @@ class LocalBillPdfService implements BillPdfService {
       pw.Page(
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(20),
-        build: (context) =>
-            _page(bill, logo, signature, copyLabelsEnabled: copyLabelsEnabled),
+        build: (context) => _withCancelledMark(
+          bill,
+          _page(bill, logo, signature, copyLabelsEnabled: copyLabelsEnabled),
+        ),
       ),
     );
     return document.save();
+  }
+
+  pw.Widget _withCancelledMark(Bill bill, pw.Widget content) {
+    if (bill.status != BillStatus.cancelled) return content;
+    return pw.Stack(
+      children: [
+        content,
+        pw.Positioned.fill(
+          child: pw.Center(
+            child: pw.Transform.rotate(
+              angle: -0.45,
+              child: pw.Text(
+                'CANCELLED',
+                style: pw.TextStyle(
+                  color: PdfColors.grey400,
+                  fontSize: 72,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   @override

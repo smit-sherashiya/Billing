@@ -18,6 +18,9 @@ Bill testBill({
   String? signaturePath,
   String? remark = 'Handle with care',
   CompanySnapshot? companySnapshot,
+  BillStatus status = BillStatus.finalised,
+  String? cancellationReason,
+  DateTime? updatedAt,
 }) {
   const calculator = BillCalculator();
   final company =
@@ -91,7 +94,7 @@ Bill testBill({
     challanId: 1,
     financialYear: '2026-27',
     documentNumber: 42,
-    status: BillStatus.finalised,
+    status: status,
     currentRevision: revision,
     company: enrichedCompany,
     partyId: 1,
@@ -123,8 +126,9 @@ Bill testBill({
               'A4 invoice without clipping or overlap.'
         : remark,
     calculation: calculation,
+    cancellationReason: cancellationReason,
     createdAt: DateTime.utc(2026, 8, 1),
-    updatedAt: DateTime.utc(2026, 8, 1),
+    updatedAt: updatedAt ?? DateTime.utc(2026, 8, 1),
     finalisedAt: DateTime.utc(2026, 8, 1),
   );
 }

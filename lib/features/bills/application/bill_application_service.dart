@@ -3,6 +3,9 @@ import '../domain/bill.dart';
 import '../domain/bill_pdf_service.dart';
 import '../domain/bill_repository.dart';
 
+typedef LinkedTransactionCanceller =
+    Future<void> Function(int challanId, {String? reason});
+
 class BillSaveOutcome {
   const BillSaveOutcome({
     required this.bill,
@@ -21,11 +24,14 @@ class BillApplicationService {
   BillApplicationService({
     required BillRepository repository,
     required BillPdfService pdfService,
+    LinkedTransactionCanceller? cancelLinkedTransaction,
   }) : _repository = repository,
-       _pdfService = pdfService;
+       _pdfService = pdfService,
+       _cancelLinkedTransaction = cancelLinkedTransaction;
 
   final BillRepository _repository;
   final BillPdfService _pdfService;
+  final LinkedTransactionCanceller? _cancelLinkedTransaction;
 
   Future<Bill> openOrCreateDraft(Challan challan) =>
       _repository.getOrCreateDraft(challan);
@@ -55,8 +61,16 @@ class BillApplicationService {
     return _generateWithoutLosing(bill);
   }
 
-  Future<Bill> cancel(int id, {String? reason}) =>
-      _repository.cancel(id, reason: reason);
+  Future<Bill> cancel(int id, {String? reason}) async {
+    final existing = await _repository.getById(id);
+    if (existing == null) throw StateError('Bill $id was not found.');
+    final cancelLinkedTransaction = _cancelLinkedTransaction;
+    if (cancelLinkedTransaction == null) {
+      return _repository.cancel(id, reason: reason);
+    }
+    await cancelLinkedTransaction(existing.challanId, reason: reason);
+    return (await _repository.getById(id))!;
+  }
 
   Future<BillSaveOutcome> _generateWithoutLosing(Bill bill) async {
     try {

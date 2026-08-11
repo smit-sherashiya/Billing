@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:dreamt_billing/features/challans/data/local_challan_pdf_service.dart';
+import 'package:dreamt_billing/features/challans/domain/challan.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers/challan_test_data.dart';
@@ -12,6 +13,18 @@ void main() {
       final output = Directory('output/pdf/adaptive');
       await output.create(recursive: true);
       final service = LocalChallanPdfService();
+
+      final cancelled = await service.buildPdf(
+        testChallan(
+          takaCount: 12,
+          status: ChallanStatus.cancelled,
+          cancellationReason: 'Cancelled fixture',
+          revision: 2,
+        ),
+      );
+      await File(
+        '${output.path}/challan_cancelled.pdf',
+      ).writeAsBytes(cancelled, flush: true);
 
       for (final count in [1, 5, 12, 13, 18, 24, 25, 30, 36, 37, 47, 48]) {
         final bytes = await service.buildPdf(testChallan(takaCount: count));

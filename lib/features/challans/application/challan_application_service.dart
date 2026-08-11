@@ -42,8 +42,15 @@ class ChallanApplicationService {
   }
 
   Future<ChallanSaveOutcome> saveEdit(int id, ChallanDraft draft) async {
-    final challan = await _repository.update(id, draft);
-    final linkedOutcome = await _linkedBillUpdateHook.onChallanEdited(challan);
+    final challan = await _repository.update(
+      id,
+      draft,
+      updateLinkedDocuments: (updated) async {
+        await _linkedBillUpdateHook.synchronizeForChallanEdit(updated);
+      },
+    );
+    final linkedOutcome = await _linkedBillUpdateHook
+        .regenerateAfterChallanEdit(challan);
     final outcome = await _generateWithoutLosing(challan);
     return ChallanSaveOutcome(
       challan: outcome.challan,
@@ -58,11 +65,30 @@ class ChallanApplicationService {
     if (challan == null) {
       throw StateError('Challan $id was not found.');
     }
-    return _generateWithoutLosing(challan);
+    final linkedOutcome = challan.status == ChallanStatus.cancelled
+        ? await _linkedBillUpdateHook.regenerateAfterCancellation(challan)
+        : null;
+    final outcome = await _generateWithoutLosing(challan);
+    return ChallanSaveOutcome(
+      challan: outcome.challan,
+      pdfError: outcome.pdfError,
+      linkedBillPdfError: linkedOutcome?.pdfError,
+      latestPdfPath: outcome.latestPdfPath,
+    );
   }
 
-  Future<Challan> cancel(int id, {String? reason}) =>
-      _repository.cancel(id, reason: reason);
+  Future<ChallanSaveOutcome> cancel(int id, {String? reason}) async {
+    final challan = await _repository.cancel(id, reason: reason);
+    final linkedOutcome = await _linkedBillUpdateHook
+        .regenerateAfterCancellation(challan);
+    final outcome = await _generateWithoutLosing(challan);
+    return ChallanSaveOutcome(
+      challan: outcome.challan,
+      pdfError: outcome.pdfError,
+      linkedBillPdfError: linkedOutcome.pdfError,
+      latestPdfPath: outcome.latestPdfPath,
+    );
+  }
 
   Future<ChallanSaveOutcome> _generateWithoutLosing(Challan challan) async {
     try {

@@ -8,14 +8,34 @@ class LinkedBillUpdateOutcome {
 }
 
 abstract interface class LinkedBillUpdateHook {
-  Future<LinkedBillUpdateOutcome> onChallanEdited(Challan challan);
+  Future<LinkedBillUpdateOutcome> synchronizeForChallanEdit(Challan challan);
+
+  Future<LinkedBillUpdateOutcome> regenerateAfterChallanEdit(Challan challan);
+
+  Future<LinkedBillUpdateOutcome> regenerateAfterCancellation(Challan challan);
 }
 
 class NoOpLinkedBillUpdateHook implements LinkedBillUpdateHook {
   const NoOpLinkedBillUpdateHook();
 
   @override
-  Future<LinkedBillUpdateOutcome> onChallanEdited(Challan challan) async {
+  Future<LinkedBillUpdateOutcome> synchronizeForChallanEdit(
+    Challan challan,
+  ) async {
+    return const LinkedBillUpdateOutcome(billUpdated: false);
+  }
+
+  @override
+  Future<LinkedBillUpdateOutcome> regenerateAfterChallanEdit(
+    Challan challan,
+  ) async {
+    return const LinkedBillUpdateOutcome(billUpdated: false);
+  }
+
+  @override
+  Future<LinkedBillUpdateOutcome> regenerateAfterCancellation(
+    Challan challan,
+  ) async {
     return const LinkedBillUpdateOutcome(billUpdated: false);
   }
 }

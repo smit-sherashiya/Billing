@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dreamt_billing/features/challans/data/local_challan_pdf_service.dart';
+import 'package:dreamt_billing/features/challans/domain/challan.dart';
 import 'package:dreamt_billing/features/challans/domain/challan_pdf_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -9,6 +10,30 @@ import 'helpers/challan_test_data.dart';
 import 'helpers/image_test_data.dart';
 
 void main() {
+  test(
+    'cancelled Challan marks both A4 copies without changing page size',
+    () async {
+      final bytes = await LocalChallanPdfService().buildPdf(
+        testChallan(
+          takaCount: 2,
+          status: ChallanStatus.cancelled,
+          cancellationReason: 'Customer cancelled order',
+          revision: 2,
+        ),
+      );
+      final source = latin1.decode(bytes, allowInvalid: true);
+
+      expect('[(CANCELLED)]'.allMatches(source), hasLength(2));
+      expect(RegExp(r'/Type\s*/Page\b').allMatches(source), hasLength(1));
+      expect(
+        RegExp(
+          r'/MediaBox\s*\[0 0 595\.2755[0-9]* 841\.8897[0-9]*\]',
+        ).hasMatch(source),
+        isTrue,
+      );
+    },
+  );
+
   test('PDF uses the saved declaration independently from Remark', () async {
     final bytes = await LocalChallanPdfService().buildPdf(
       testChallan(

@@ -14,6 +14,7 @@ import 'package:dreamt_billing/features/challans/data/drift_challan_repository.d
 import 'package:dreamt_billing/features/challans/application/challan_application_service.dart';
 import 'package:dreamt_billing/features/challans/domain/challan.dart';
 import 'package:dreamt_billing/features/challans/domain/challan_pdf_service.dart';
+import 'package:dreamt_billing/features/challans/domain/linked_bill_update_hook.dart';
 import 'package:dreamt_billing/features/party_master/data/drift_party_repository.dart';
 import 'package:dreamt_billing/features/quality_master/data/drift_quality_repository.dart';
 import 'package:dreamt_billing/features/transactions/data/drift_document_transaction_repository.dart';
@@ -105,6 +106,7 @@ void main() {
 
       final cancelled = await challans.cancel(
         (await savedChallan(token: 'cancel')).id,
+        reason: 'Test cancellation',
       );
       expect(
         () => bills.getOrCreateDraft(cancelled),
@@ -366,6 +368,177 @@ void main() {
     },
   );
 
+  test('linked cancellation rolls back completely on forced failure', () async {
+    final challan = await savedChallan(token: 'cancel-failure');
+    final draft = await bills.getOrCreateDraft(challan);
+    final finalised = await bills.finalise(draft.id, billDraft());
+    final challanRevisionCount = (await challans.listRevisions(
+      challan.id,
+    )).length;
+    final billRevisionCount = (await bills.listRevisions(finalised.id)).length;
+    final auditCount =
+        (await database.select(database.auditEvents).get()).length;
+    await database.customStatement('''
+      CREATE TRIGGER fail_challan_cancellation
+      BEFORE UPDATE OF status ON challans
+      WHEN NEW.status = 'cancelled'
+      BEGIN
+        SELECT RAISE(ABORT, 'forced cancellation failure');
+      END
+    ''');
+
+    expect(
+      () => bills.cancel(finalised.id, reason: 'Must roll back'),
+      throwsA(anything),
+    );
+
+    final preservedChallan = (await challans.getById(challan.id))!;
+    final preservedBill = (await bills.getById(finalised.id))!;
+    expect(preservedChallan.status, ChallanStatus.billed);
+    expect(preservedBill.status, BillStatus.finalised);
+    expect(preservedChallan.currentRevision, challan.currentRevision);
+    expect(preservedBill.currentRevision, finalised.currentRevision);
+    expect(
+      await challans.listRevisions(challan.id),
+      hasLength(challanRevisionCount),
+    );
+    expect(
+      await bills.listRevisions(finalised.id),
+      hasLength(billRevisionCount),
+    );
+    expect(
+      await database.select(database.auditEvents).get(),
+      hasLength(auditCount),
+    );
+  });
+
+  test(
+    'cancellation rejects an empty reason without changing either record',
+    () async {
+      final challan = await savedChallan(token: 'missing-cancel-reason');
+      final draft = await bills.getOrCreateDraft(challan);
+      final finalised = await bills.finalise(draft.id, billDraft());
+
+      expect(
+        () => bills.cancel(finalised.id, reason: '   '),
+        throwsA(isA<ArgumentError>()),
+      );
+
+      expect(
+        (await challans.getById(challan.id))!.status,
+        ChallanStatus.billed,
+      );
+      expect((await bills.getById(finalised.id))!.status, BillStatus.finalised);
+    },
+  );
+
+  test(
+    'cancelled PDF metadata replaces active current revisions for both documents',
+    () async {
+      final challan = await savedChallan(token: 'cancelled-pdf-current');
+      final draft = await bills.getOrCreateDraft(challan);
+      final finalised = await bills.finalise(draft.id, billDraft());
+      await challans.recordGeneratedPdf(
+        challanId: challan.id,
+        revisionNumber: challan.currentRevision,
+        filePath: 'active-challan.pdf',
+        contentSha256: ''.padLeft(64, 'a'),
+      );
+      await bills.recordGeneratedPdf(
+        billId: finalised.id,
+        challanId: challan.id,
+        revisionNumber: finalised.currentRevision,
+        filePath: 'active-bill.pdf',
+        contentSha256: ''.padLeft(64, 'b'),
+      );
+      final billPdf = _RecordingBillPdfService();
+      final challanPdf = _RecordingChallanPdfService();
+      final service = ChallanApplicationService(
+        repository: challans,
+        pdfService: challanPdf,
+        linkedBillUpdateHook: BillLinkedUpdateHook(
+          repository: bills,
+          pdfService: billPdf,
+        ),
+      );
+
+      final outcome = await service.cancel(
+        challan.id,
+        reason: 'Customer cancelled order',
+      );
+      final cancelledBill = (await bills.getById(finalised.id))!;
+      final challanCurrentPdf = await challans.getCurrentPdf(challan.id);
+      final billCurrentPdf = await bills.getCurrentPdf(finalised.id);
+
+      expect(outcome.challan.status, ChallanStatus.cancelled);
+      expect(cancelledBill.status, BillStatus.cancelled);
+      expect(
+        challanPdf.generatedChallans.single.status,
+        ChallanStatus.cancelled,
+      );
+      expect(billPdf.generatedBills.single.status, BillStatus.cancelled);
+      expect(
+        challanCurrentPdf!.revisionNumber,
+        outcome.challan.currentRevision,
+      );
+      expect(billCurrentPdf!.revisionNumber, cancelledBill.currentRevision);
+      expect(challanCurrentPdf.filePath, isNot('active-challan.pdf'));
+      expect(billCurrentPdf.filePath, isNot('active-bill.pdf'));
+      final activeRows = await (database.select(
+        database.generatedDocuments,
+      )..where((row) => row.isCurrent.equals(true))).get();
+      expect(activeRows, hasLength(2));
+    },
+  );
+
+  test(
+    'failed cancelled PDF regeneration leaves old active PDFs non-current',
+    () async {
+      final challan = await savedChallan(token: 'cancelled-pdf-failure');
+      final draft = await bills.getOrCreateDraft(challan);
+      final finalised = await bills.finalise(draft.id, billDraft());
+      await challans.recordGeneratedPdf(
+        challanId: challan.id,
+        revisionNumber: challan.currentRevision,
+        filePath: 'old-active-challan.pdf',
+        contentSha256: ''.padLeft(64, 'c'),
+      );
+      await bills.recordGeneratedPdf(
+        billId: finalised.id,
+        challanId: challan.id,
+        revisionNumber: finalised.currentRevision,
+        filePath: 'old-active-bill.pdf',
+        contentSha256: ''.padLeft(64, 'd'),
+      );
+      final service = ChallanApplicationService(
+        repository: challans,
+        pdfService: _FailingChallanPdfService(),
+        linkedBillUpdateHook: BillLinkedUpdateHook(
+          repository: bills,
+          pdfService: _FailingBillPdfService(),
+        ),
+      );
+
+      final outcome = await service.cancel(
+        challan.id,
+        reason: 'Cancellation survives PDF failure',
+      );
+
+      expect(outcome.challan.status, ChallanStatus.cancelled);
+      expect(outcome.pdfError, isNotNull);
+      expect(outcome.linkedBillPdfError, isNotNull);
+      expect((await bills.getById(finalised.id))!.status, BillStatus.cancelled);
+      expect(await challans.getCurrentPdf(challan.id), isNull);
+      expect(await bills.getCurrentPdf(finalised.id), isNull);
+      expect(
+        await (database.select(
+          database.generatedDocuments,
+        )..where((row) => row.isCurrent.equals(true))).get(),
+        isEmpty,
+      );
+    },
+  );
+
   test(
     'regression: cancelling a Bill cannot leave its Challan billed',
     () async {
@@ -373,7 +546,7 @@ void main() {
       final bill = await bills.getOrCreateDraft(challan);
       await bills.finalise(bill.id, billDraft());
 
-      await bills.cancel(bill.id);
+      await bills.cancel(bill.id, reason: 'Regression test');
 
       expect((await bills.getById(bill.id))!.status, BillStatus.cancelled);
       expect(
@@ -384,7 +557,7 @@ void main() {
   );
 
   test(
-    'linked Challan update preserves Bill Remark and syncs shared fields',
+    'linked Challan edit atomically syncs Party and derived Place of Supply',
     () async {
       final challan = await savedChallan(takaCount: 2);
       final draft = await bills.getOrCreateDraft(challan);
@@ -393,8 +566,16 @@ void main() {
         billDraft(remark: 'Keep this Bill Remark'),
       );
       final originalAmount = finalised.calculation!.finalAmountPaise;
+      final service = ChallanApplicationService(
+        repository: challans,
+        pdfService: _RecordingChallanPdfService(),
+        linkedBillUpdateHook: BillLinkedUpdateHook(
+          repository: bills,
+          pdfService: _RecordingBillPdfService(),
+        ),
+      );
 
-      final editedChallan = await challans.update(
+      final outcome = await service.saveEdit(
         challan.id,
         testChallanDraft(
           partyId: partyId,
@@ -407,18 +588,131 @@ void main() {
             brokerId: null,
             brokerName: 'Updated Broker Snapshot',
           ),
+          partyState: 'Gujarat',
+          partyStateCode: '24',
         ),
       );
-      final synced = await bills.syncFromChallan(editedChallan);
+      final synced = (await bills.getByChallanId(challan.id))!;
 
-      expect(synced!.party.partyName, 'Updated Linked Party');
+      expect(outcome.challan.party.partyName, 'Updated Linked Party');
+      expect(synced.party.partyName, 'Updated Linked Party');
       expect(synced.broker.brokerName, 'Updated Broker Snapshot');
       expect(synced.quality.qualityName, 'Updated Linked Quality');
+      expect(synced.placeOfSupplyState, 'Gujarat');
+      expect(synced.placeOfSupplyStateCode, '24');
       expect(synced.totalTaka, 4);
       expect(synced.rate!.paisePerMetre, 2650);
       expect(synced.remark, 'Keep this Bill Remark');
       expect(synced.calculation!.finalAmountPaise, isNot(originalAmount));
       expect(synced.documentNumber, challan.documentNumber);
+    },
+  );
+
+  test(
+    'incompatible Party change rolls back linked Challan and Bill revisions',
+    () async {
+      final challan = await savedChallan(token: 'invalid-linked-party');
+      final draft = await bills.getOrCreateDraft(challan);
+      final finalised = await bills.finalise(draft.id, billDraft());
+      final challanRevisionCount = (await challans.listRevisions(
+        challan.id,
+      )).length;
+      final billRevisionCount = (await bills.listRevisions(
+        finalised.id,
+      )).length;
+      final service = ChallanApplicationService(
+        repository: challans,
+        pdfService: _RecordingChallanPdfService(),
+        linkedBillUpdateHook: BillLinkedUpdateHook(
+          repository: bills,
+          pdfService: _RecordingBillPdfService(),
+        ),
+      );
+
+      expect(
+        () => service.saveEdit(
+          challan.id,
+          testChallanDraft(
+            partyId: partyId,
+            qualityId: qualityId,
+            partyName: 'Interstate Party',
+            partyState: 'Maharashtra',
+            partyStateCode: '27',
+          ),
+        ),
+        throwsA(isA<BillValidationException>()),
+      );
+
+      final preservedChallan = (await challans.getById(challan.id))!;
+      final preservedBill = (await bills.getById(finalised.id))!;
+      expect(preservedChallan.party.partyName, challan.party.partyName);
+      expect(preservedChallan.currentRevision, challan.currentRevision);
+      expect(preservedBill.party.partyName, finalised.party.partyName);
+      expect(preservedBill.placeOfSupplyState, 'Gujarat');
+      expect(preservedBill.placeOfSupplyStateCode, '24');
+      expect(preservedBill.currentRevision, finalised.currentRevision);
+      expect(
+        await challans.listRevisions(challan.id),
+        hasLength(challanRevisionCount),
+      );
+      expect(
+        await bills.listRevisions(finalised.id),
+        hasLength(billRevisionCount),
+      );
+    },
+  );
+
+  test(
+    'forced linked synchronization failure rolls back both documents',
+    () async {
+      final challan = await savedChallan(token: 'forced-sync-failure');
+      final draft = await bills.getOrCreateDraft(challan);
+      final finalised = await bills.finalise(draft.id, billDraft());
+      final challanRevisionCount = (await challans.listRevisions(
+        challan.id,
+      )).length;
+      final billRevisionCount = (await bills.listRevisions(
+        finalised.id,
+      )).length;
+      final realHook = BillLinkedUpdateHook(
+        repository: bills,
+        pdfService: _RecordingBillPdfService(),
+      );
+      final service = ChallanApplicationService(
+        repository: challans,
+        pdfService: _RecordingChallanPdfService(),
+        linkedBillUpdateHook: _FailAfterSynchronizingHook(realHook),
+      );
+
+      expect(
+        () => service.saveEdit(
+          challan.id,
+          testChallanDraft(
+            partyId: partyId,
+            qualityId: qualityId,
+            partyName: 'Must Roll Back',
+            takaCount: 5,
+          ),
+        ),
+        throwsA(isA<StateError>()),
+      );
+
+      final preservedChallan = (await challans.getById(challan.id))!;
+      final preservedBill = (await bills.getById(finalised.id))!;
+      expect(preservedChallan.party.partyName, challan.party.partyName);
+      expect(preservedChallan.totalTaka, challan.totalTaka);
+      expect(preservedChallan.currentRevision, challan.currentRevision);
+      expect(preservedBill.party.partyName, finalised.party.partyName);
+      expect(preservedBill.totalTaka, finalised.totalTaka);
+      expect(preservedBill.currentRevision, finalised.currentRevision);
+      expect(
+        await challans.listRevisions(challan.id),
+        hasLength(challanRevisionCount),
+      );
+      expect(
+        await bills.listRevisions(finalised.id),
+        hasLength(billRevisionCount),
+      );
     },
   );
 
@@ -445,7 +739,7 @@ void main() {
       expect(row.bill!.challanId, row.challan.id);
       expect(await projection.listHistory(), hasLength(1));
 
-      await bills.cancel(bill.id);
+      await bills.cancel(bill.id, reason: 'History test');
       expect(
         (await projection.listHistory(
           status: DocumentTransactionStatus.cancelled,
@@ -651,6 +945,7 @@ class _RecordingBillPdfService implements BillPdfService {
 
 class _RecordingChallanPdfService implements ChallanPdfService {
   final revisions = <int>[];
+  final generatedChallans = <Challan>[];
 
   @override
   Future<Uint8List> buildPdf(Challan challan) async =>
@@ -659,10 +954,46 @@ class _RecordingChallanPdfService implements ChallanPdfService {
   @override
   Future<GeneratedChallanPdf> generateAndSave(Challan challan) async {
     revisions.add(challan.currentRevision);
+    generatedChallans.add(challan);
     return GeneratedChallanPdf(
       filePath: 'challan-r${challan.currentRevision}.pdf',
       contentSha256: '${challan.currentRevision}'.padLeft(64, '0'),
       bytes: await buildPdf(challan),
     );
   }
+}
+
+class _FailingChallanPdfService implements ChallanPdfService {
+  @override
+  Future<Uint8List> buildPdf(Challan challan) {
+    throw const FileSystemException('Synthetic Challan PDF failure');
+  }
+
+  @override
+  Future<GeneratedChallanPdf> generateAndSave(Challan challan) {
+    throw const FileSystemException('Synthetic Challan PDF failure');
+  }
+}
+
+class _FailAfterSynchronizingHook implements LinkedBillUpdateHook {
+  _FailAfterSynchronizingHook(this.delegate);
+
+  final LinkedBillUpdateHook delegate;
+
+  @override
+  Future<LinkedBillUpdateOutcome> synchronizeForChallanEdit(
+    Challan challan,
+  ) async {
+    await delegate.synchronizeForChallanEdit(challan);
+    throw StateError('Synthetic linked synchronization failure');
+  }
+
+  @override
+  Future<LinkedBillUpdateOutcome> regenerateAfterChallanEdit(Challan challan) =>
+      delegate.regenerateAfterChallanEdit(challan);
+
+  @override
+  Future<LinkedBillUpdateOutcome> regenerateAfterCancellation(
+    Challan challan,
+  ) => delegate.regenerateAfterCancellation(challan);
 }

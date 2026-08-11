@@ -53,6 +53,113 @@ void main() {
     },
   );
 
+  testWidgets('unbilled Challan cancellation confirmation is explicit', (
+    tester,
+  ) async {
+    final harness = (await tester.runAsync(_Harness.create))!;
+    addTearDown(harness.dispose);
+    final challan = await harness.saveChallan();
+
+    harness.router.go('/challans/${challan.id}');
+    await harness.pump(tester);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Cancel Challan ${challan.documentNumber}?'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('remain in History'), findsOneWidget);
+    expect(find.textContaining('cannot be undone'), findsOneWidget);
+    expect(find.text('Keep Challan'), findsOneWidget);
+    expect(find.text('Cancel Challan'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Cancel Challan'),
+          )
+          .onPressed,
+      isNull,
+    );
+  });
+
+  testWidgets(
+    'linked cancellation confirms the pair and shows persistent cancelled actions',
+    (tester) async {
+      tester.view.physicalSize = const Size(1400, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final harness = (await tester.runAsync(_Harness.create))!;
+      addTearDown(harness.dispose);
+      final challan = await harness.saveChallan();
+      final bill = await harness.saveBill(challan);
+
+      harness.router.go('/challans/${challan.id}');
+      await harness.pump(tester);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Cancel Challan ${challan.documentNumber}?'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Bill ${bill.documentNumber} is linked'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Both the Challan and Bill'), findsOneWidget);
+      expect(find.textContaining('cannot be undone'), findsOneWidget);
+      expect(find.text('Keep Documents'), findsOneWidget);
+      final cancelBoth = find.widgetWithText(FilledButton, 'Cancel Both');
+      expect(tester.widget<FilledButton>(cancelBoth).onPressed, isNull);
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Cancellation reason'),
+        'Customer cancelled order',
+      );
+      await tester.pump();
+      expect(tester.widget<FilledButton>(cancelBoth).onPressed, isNotNull);
+      await tester.tap(cancelBoth);
+      await _pumpUntil(tester, find.text('CANCELLED'));
+
+      expect(
+        find.text(
+          'CHALLAN ${challan.documentNumber} + BILL ${bill.documentNumber}',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Both linked documents have been cancelled.'),
+        findsOneWidget,
+      );
+      expect(find.text('View History'), findsOneWidget);
+      expect(find.text('Open PDFs'), findsOneWidget);
+      expect(find.text('Print'), findsOneWidget);
+      expect(find.text('Undo'), findsNothing);
+      expect(find.text('Edit'), findsNothing);
+      expect(find.text('Open Bill'), findsNothing);
+      expect(
+        (await harness.challans.getById(challan.id))!.status,
+        ChallanStatus.cancelled,
+      );
+      expect(
+        (await harness.bills.getById(bill.id))!.status,
+        BillStatus.cancelled,
+      );
+
+      harness.router.go('/bills/${bill.id}');
+      await harness.pump(tester);
+      expect(find.text('CANCELLED'), findsOneWidget);
+      expect(find.text('View History'), findsOneWidget);
+      expect(find.text('Open PDF'), findsOneWidget);
+      expect(find.text('Print'), findsOneWidget);
+      expect(find.text('Undo'), findsNothing);
+      expect(find.text('Edit Bill'), findsNothing);
+      expect(find.text('Cancel Bill'), findsNothing);
+    },
+  );
+
   testWidgets(
     'new Challan validates Done, saves before PDF, prints and opens one Bill',
     (tester) async {
