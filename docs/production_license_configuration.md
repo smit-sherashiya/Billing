@@ -12,9 +12,18 @@ staging or development hostname, localhost, IP loopback address, insecure HTTP
 URL, debug service, and `FakeLicenseService` are not production endpoints.
 
 The approved hostname and signing key ID belong in the public tracked policy
-file `installer/windows/release-license-policy.json`. Its placeholders are
-intentional: release preflight must fail until both values receive approval.
-Do not invent a hostname or key ID to make the preflight pass.
+file `installer/windows/release-license-policy.json`. Release preflight must
+fail if the release inputs do not exactly match that policy.
+
+Approval record:
+
+- approved production host: `license.speedybill.in`;
+- authoritative signing key ID: `speedybill-production-2026-01`;
+- authoritative public-key thumbprint:
+  `Hwu8krLxQwCxXwSGUFFDIkugxyqSLZE12LeQYLdPoHs`;
+- bootstrap public key with thumbprint
+  `0Xe9IIZwQCGwuqLwoDPfYn2XzxIasOcx4YAzcwiOB08` is stale/archival and must not
+  be used.
 
 ## Public client contract
 
@@ -123,9 +132,7 @@ succeeds. A failed preflight cannot reuse or package an earlier staging bundle.
 
 ## Inputs still requiring approval
 
-- production custom HTTPS hostname;
 - production Worker name/account and D1 database ID;
-- production signing key ID and public JWK;
 - signing private JWK and protected escrow procedure;
 - independent activation and recovery peppers;
 - administrator token;
