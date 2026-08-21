@@ -96,6 +96,19 @@ The plaintext activation code is returned only by `create` and `rotate-code`.
 The CLI never stores the administrator token and requires typed confirmation
 before revoke, transfer, or rotation.
 
+Production administration at `https://license.speedybill.in` is protected by
+Cloudflare Access as well as the Worker's bearer-token check. Production CLI
+use requires all three credential variables:
+
+- `LICENSE_ADMIN_TOKEN` authenticates the request to the Worker;
+- `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` authenticate the request
+  to Cloudflare Access.
+
+The Access credential pair is optional for staging and local environments, but
+if either value is configured then both are required. Store all three values
+only in an approved secret store or the operator's environment. Never place
+them in tracked files or print them in logs.
+
 Password recovery is online-only and support-authorized. The authorize command
 requires a non-sensitive verified support reason and exact typed confirmation,
 then displays a 15-minute one-time authorization code once. The server stores
