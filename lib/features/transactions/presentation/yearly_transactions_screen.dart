@@ -21,8 +21,6 @@ class _TransactionsSessionState {
   String query = '';
   DocumentTransactionStatus? status;
   List<String> years = const [];
-  String? cachedFinancialYear;
-  List<DocumentTransaction>? cachedTransactions;
 }
 
 class YearlyTransactionsScreen extends ConsumerStatefulWidget {
@@ -84,23 +82,10 @@ class _YearlyTransactionsScreenState
     });
   }
 
-  void _reload({bool force = false}) {
-    if (!force &&
-        _session.cachedFinancialYear == _financialYear &&
-        _session.cachedTransactions != null) {
-      _transactions = Future.value(_session.cachedTransactions);
-      return;
-    }
-    final financialYear = _financialYear;
+  void _reload() {
     _transactions = ref
         .read(documentTransactionRepositoryProvider)
-        .listForFinancialYear(financialYear)
-        .then((transactions) {
-          _session
-            ..cachedFinancialYear = financialYear
-            ..cachedTransactions = transactions;
-          return transactions;
-        });
+        .listForFinancialYear(_financialYear);
   }
 
   Future<void> _selectFinancialYear(String value) async {
@@ -229,7 +214,7 @@ class _YearlyTransactionsScreenState
   }
 
   Future<void> _refresh() async {
-    setState(() => _reload(force: true));
+    setState(_reload);
     await ref
         .read(salesRegisterExportControllerProvider)
         .selectFinancialYear(_financialYear);

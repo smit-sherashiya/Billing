@@ -46,6 +46,53 @@ void main() {
     );
   });
 
+  testWidgets(
+    'returning to Transactions reloads all rows alongside the export count',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final fixture = await _fixture();
+      addTearDown(fixture.database.close);
+      final first = await fixture.createFinalBill(token: 'transactions-first');
+      final container = ProviderContainer(
+        overrides: [
+          databaseProvider.overrideWithValue(fixture.database),
+          appCoordinatorProvider.overrideWith(
+            (ref) => _coordinatorWithProfile(),
+          ),
+          salesRegisterFileServiceProvider.overrideWithValue(fixture.files),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await _pumpWithContainer(tester, container);
+      expect(
+        find.byKey(ValueKey('transaction-${first.challanId}')),
+        findsOneWidget,
+      );
+      expect(find.text('1 export eligible'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      final second = await fixture.createFinalBill(
+        token: 'transactions-second',
+      );
+      final third = await fixture.createFinalBill(token: 'transactions-third');
+
+      await _pumpWithContainer(tester, container);
+
+      expect(find.text('3 export eligible'), findsOneWidget);
+      for (final bill in [first, second, third]) {
+        expect(
+          find.byKey(ValueKey('transaction-${bill.challanId}')),
+          findsOneWidget,
+        );
+      }
+    },
+  );
+
   testWidgets('empty financial year disables export and explains why', (
     tester,
   ) async {
@@ -181,6 +228,19 @@ Future<void> _pump(WidgetTester tester, _WidgetFixture fixture) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _pumpWithContainer(
+  WidgetTester tester,
+  ProviderContainer container,
+) async {
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: container,
+      child: const MaterialApp(home: YearlyTransactionsScreen()),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 Future<_WidgetFixture> _fixture() async {
   final database = AppDatabase(NativeDatabase.memory());
   final partyId = (await DriftPartyRepository(database).add(validParty())).id;
@@ -204,10 +264,10 @@ class _WidgetFixture {
   final int qualityId;
   final files = _WidgetFileService();
 
-  Future<Bill> createFinalBill() async {
+  Future<Bill> createFinalBill({String token = 'phase5-widget-cgst'}) async {
     final challan = await DriftChallanRepository(database).create(
       testChallanDraft(partyId: partyId, qualityId: qualityId),
-      saveToken: 'phase5-widget-cgst',
+      saveToken: token,
     );
     final repository = DriftBillRepository(database);
     final draft = await repository.getOrCreateDraft(challan);

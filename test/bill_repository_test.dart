@@ -17,6 +17,7 @@ import 'package:dreamt_billing/features/challans/domain/challan_pdf_service.dart
 import 'package:dreamt_billing/features/challans/domain/linked_bill_update_hook.dart';
 import 'package:dreamt_billing/features/party_master/data/drift_party_repository.dart';
 import 'package:dreamt_billing/features/quality_master/data/drift_quality_repository.dart';
+import 'package:dreamt_billing/features/sales_register/data/drift_sales_register_repository.dart';
 import 'package:dreamt_billing/features/transactions/data/drift_document_transaction_repository.dart';
 import 'package:dreamt_billing/features/transactions/domain/document_transaction.dart';
 import 'package:drift/native.dart';
@@ -746,6 +747,67 @@ void main() {
         )).single.sourceId,
         challan.id,
       );
+    },
+  );
+
+  test(
+    'Transactions and export keep three distinct current rows after revisions',
+    () async {
+      final transactions = DriftDocumentTransactionRepository(challans, bills);
+      final salesRegister = DriftSalesRegisterRepository(database);
+      final finalisedBills = <Bill>[];
+
+      for (var index = 1; index <= 3; index++) {
+        final challan = await savedChallan(token: 'three-transactions-$index');
+        final draft = await bills.getOrCreateDraft(challan);
+        finalisedBills.add(
+          await bills.finalise(
+            draft.id,
+            billDraft(remark: 'Bill $index current revision'),
+          ),
+        );
+      }
+
+      final revised = await bills.update(
+        finalisedBills.first.id,
+        billDraft(rate: '27.75', remark: 'Latest revised Bill'),
+      );
+      final cancelled = await bills.cancel(
+        finalisedBills.last.id,
+        reason: 'Latest cancellation',
+      );
+
+      final rows = await transactions.listForFinancialYear('2026-27');
+
+      expect(rows, hasLength(3));
+      expect(rows.map((row) => row.sourceId).toSet(), hasLength(3));
+      expect(rows.map((row) => row.documentNumber).toSet(), hasLength(3));
+      expect(
+        rows.singleWhere((row) => row.bill?.id == revised.id).bill?.remark,
+        'Latest revised Bill',
+      );
+      expect(
+        rows
+            .singleWhere((row) => row.bill?.id == revised.id)
+            .bill
+            ?.currentRevision,
+        revised.currentRevision,
+      );
+      expect(
+        rows.singleWhere((row) => row.bill?.id == cancelled.id).status,
+        DocumentTransactionStatus.cancelled,
+      );
+      expect(
+        rows
+            .singleWhere((row) => row.bill?.id == cancelled.id)
+            .bill
+            ?.currentRevision,
+        cancelled.currentRevision,
+      );
+      expect(await bills.listRevisions(revised.id), hasLength(3));
+      expect(await bills.listRevisions(cancelled.id), hasLength(3));
+      expect(await salesRegister.countEligibleBills('2026-27'), 3);
+      expect(await salesRegister.listEligibleBills('2026-27'), hasLength(3));
     },
   );
 
