@@ -549,6 +549,7 @@ async function handleAdmin(request: Request, env: Env, url: URL, requestId: stri
   if (request.method !== "POST" || route.action === undefined) {
     throw new ApiProblem(405, "method_not_allowed", "The request method is not allowed.");
   }
+  requireAdminActionAllowed(licence.status, route.action);
   const body = await readJson<AdminActionRequest>(request);
   const reason = cleanOptional(body.reason, 500);
   const administrator = cleanOptional(body.administrator_identifier, 100);
@@ -767,6 +768,18 @@ function parseAdminRoute(pathname: string): AdminRoute | null {
     licenceId: decodeURIComponent(match[1]!),
     action: match[2] as AdminRoute["action"],
   };
+}
+
+function requireAdminActionAllowed(status: LicenceStatus, action: NonNullable<AdminRoute["action"]>): void {
+  if (status === "revoked" ||
+      (action === "reactivate" && status !== "suspended") ||
+      (action === "suspend" && status !== "active")) {
+    throw new ApiProblem(
+      409,
+      "licence_state_conflict",
+      "The licence state does not allow this action.",
+    );
+  }
 }
 
 async function activeDevice(env: Env, licenceId: string): Promise<DeviceActivationRow | null> {

@@ -96,6 +96,63 @@ describe("production licence Worker", () => {
     expect(await entitlementStatus(await validate(licence.licenceId, deviceOne))).toBe("revoked");
   });
 
+  it("keeps revoked licences terminal without state, device or audit mutation", async () => {
+    const licence = await createLicence();
+    await activate(licence.activationCode, deviceOne);
+    await admin("POST", `/v1/admin/licenses/${licence.licenceId}/revoke`, {
+      reason: "terminal test",
+    });
+    const before = await admin("GET", `/v1/admin/licenses/${licence.licenceId}`);
+    const beforeLicence = before.body.licence as Record<string, unknown>;
+    const beforeDeviceCount = await testBindings.DB.prepare(
+      "SELECT COUNT(*) AS count FROM device_activations WHERE licence_id = " +
+        "(SELECT id FROM licences WHERE public_id = ?)",
+    ).bind(licence.licenceId).first<{ count: number }>();
+    const beforeAuditCount = await testBindings.DB.prepare(
+      "SELECT COUNT(*) AS count FROM administrative_audit_events WHERE licence_id = " +
+        "(SELECT id FROM licences WHERE public_id = ?)",
+    ).bind(licence.licenceId).first<{ count: number }>();
+
+    for (const action of ["reactivate", "suspend", "transfer", "rotate-code", "revoke"]) {
+      const rejected = await admin(
+        "POST",
+        `/v1/admin/licenses/${licence.licenceId}/${action}`,
+        {},
+      );
+      expect(rejected.response.status).toBe(409);
+      expect(rejected.body.error).toBe("licence_state_conflict");
+    }
+
+    const validation = await validate(licence.licenceId, deviceOne);
+    expect(validation.response.status).toBe(200);
+    expect(await verifyEnvelope(validation.body as unknown as SignedEnvelope, publicJwk)).toBe(true);
+    expect(await entitlementStatus(validation)).toBe("revoked");
+    for (const device of [deviceOne, deviceTwo]) {
+      const activation = await activate(licence.activationCode, device);
+      expect(activation.response.status).toBe(403);
+      expect(await verifyEnvelope(activation.body as unknown as SignedEnvelope, publicJwk)).toBe(true);
+      expect(await entitlementStatus(activation)).toBe("revoked");
+    }
+
+    const after = await admin("GET", `/v1/admin/licenses/${licence.licenceId}`);
+    const afterLicence = after.body.licence as Record<string, unknown>;
+    expect(afterLicence).toMatchObject({
+      status: "revoked",
+      token_version: beforeLicence.token_version,
+      active_device: beforeLicence.active_device,
+    });
+    const afterDeviceCount = await testBindings.DB.prepare(
+      "SELECT COUNT(*) AS count FROM device_activations WHERE licence_id = " +
+        "(SELECT id FROM licences WHERE public_id = ?)",
+    ).bind(licence.licenceId).first<{ count: number }>();
+    const afterAuditCount = await testBindings.DB.prepare(
+      "SELECT COUNT(*) AS count FROM administrative_audit_events WHERE licence_id = " +
+        "(SELECT id FROM licences WHERE public_id = ?)",
+    ).bind(licence.licenceId).first<{ count: number }>();
+    expect(afterDeviceCount?.count).toBe(beforeDeviceCount?.count);
+    expect(afterAuditCount?.count).toBe(beforeAuditCount?.count);
+  });
+
   it("manual transfer deactivates the old device and increments token version", async () => {
     const licence = await createLicence();
     await activate(licence.activationCode, deviceOne);

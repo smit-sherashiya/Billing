@@ -103,6 +103,12 @@ pagination. Activation codes are high-entropy, case-insensitive, shown once,
 stored only as an HMAC-SHA256 lookup using `ACTIVATION_CODE_PEPPER`, and never
 logged. Revoke, transfer, and rotation require explicit CLI confirmation.
 
+Licence state transitions are `active -> suspended`, `suspended -> active`,
+and `active|suspended -> revoked`. Revocation is terminal: every subsequent
+licence lifecycle mutation is rejected with `409 licence_state_conflict`.
+Validation and activation continue to return a signed revoked entitlement and
+never create or restore a device binding for a revoked licence.
+
 ## Server secrets and public configuration
 
 Worker secrets:

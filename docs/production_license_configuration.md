@@ -19,6 +19,7 @@ Approval record:
 
 - approved production host: `license.speedybill.in`;
 - authoritative signing key ID: `speedybill-production-2026-01`;
+- approved initial minimum supported application version: `1.0.0`;
 - authoritative public-key thumbprint:
   `Hwu8krLxQwCxXwSGUFFDIkugxyqSLZE12LeQYLdPoHs`;
 - bootstrap public key with thumbprint
@@ -88,9 +89,10 @@ and deployment are explicitly approved.
 
 ## Minimum supported version
 
-The recommended initial v1 value is `1.0.0`, matching the current
-`1.0.0+1` Windows release. This is a recommendation, not an approval; keep the
-deployment placeholder until the release owner confirms it.
+The approved initial v1 value is `1.0.0`, matching the current `1.0.0+1`
+Windows release. Production deployments must keep
+`MINIMUM_SUPPORTED_APP_VERSION=1.0.0` unless the release owner separately
+approves a later minimum.
 
 Each signed entitlement carries the configured minimum. A client below it
 rejects the signed response and fails closed; recovery requests and redemption
@@ -137,5 +139,4 @@ succeeds. A failed preflight cannot reuse or package an earlier staging bundle.
 - independent activation and recovery peppers;
 - administrator token;
 - Cloudflare Access policy and authorized operators;
-- initial minimum supported version;
 - Windows release build number.
