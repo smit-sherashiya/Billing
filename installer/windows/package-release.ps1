@@ -358,7 +358,6 @@ function Assert-ReleaseBundle {
     'file_selector_windows_plugin.dll',
     'printing_plugin.dll',
     'pdfium.dll',
-    'dartjni.dll',
     'sqlite3.dll',
     'native_assets.json',
     'data/app.so',
