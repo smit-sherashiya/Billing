@@ -200,8 +200,7 @@ begin
         RevisionVersion) then
       Exit;
     InstalledVersion := Format(
-      '%d.%d.%d.%d',
-      [MajorVersion, MinorVersion, BuildVersion, RevisionVersion]);
+      '%d.%d.%d.%d', [MajorVersion, MinorVersion, BuildVersion, RevisionVersion]);
   end;
 
   Result := CompareVersions(
@@ -242,8 +241,7 @@ begin
 
   Result := Format(
     'Microsoft Visual C++ Redistributable failed with exit code %d. ' +
-    'SpeedyBill was not installed.',
-    [ResultCode]);
+    'SpeedyBill was not installed.', [ResultCode]);
 end;
 
 function NeedRestart: Boolean;

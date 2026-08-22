@@ -59,6 +59,54 @@ function Invoke-CheckedCommand {
   }
 }
 
+function New-InnoStringDefineArgument {
+  param(
+    [Parameter(Mandatory)]
+    [ValidatePattern('^[A-Za-z_][A-Za-z0-9_]*$')]
+    [string]$Name,
+
+    [Parameter(Mandatory)]
+    [string]$Value
+  )
+
+  if ($Value.Contains('"')) {
+    throw "Inno string define '$Name' cannot contain a double quote."
+  }
+  return "/D$Name=`"$Value`""
+}
+
+function Invoke-InnoSetupCompiler {
+  param(
+    [Parameter(Mandatory)]
+    [string]$FilePath,
+
+    [Parameter(Mandatory)]
+    [string[]]$ArgumentList,
+
+    [Parameter(Mandatory)]
+    [string]$FailureMessage
+  )
+
+  # ISCC uses legacy Windows command-line parsing. PowerShell 7's Windows mode
+  # escapes the literal quotes required by /D string values as backslashes,
+  # turning a value such as "C:\path" into the invalid Inno path \C:\path.
+  if ($PSVersionTable.PSVersion.Major -lt 7) {
+    Invoke-CheckedCommand -FilePath $FilePath -ArgumentList $ArgumentList `
+      -FailureMessage $FailureMessage
+    return
+  }
+
+  $previousMode = $PSNativeCommandArgumentPassing
+  try {
+    $PSNativeCommandArgumentPassing = 'Legacy'
+    Invoke-CheckedCommand -FilePath $FilePath -ArgumentList $ArgumentList `
+      -FailureMessage $FailureMessage
+  }
+  finally {
+    $PSNativeCommandArgumentPassing = $previousMode
+  }
+}
+
 function Get-RelativeFilePath {
   param(
     [Parameter(Mandatory)]
@@ -538,6 +586,8 @@ try {
     'test/release_license_preflight_test.dart',
     'test/database_location_test.dart'
   ) -FailureMessage 'Focused release tests failed.'
+  & (Join-Path $PSScriptRoot 'test-inno-path-arguments.ps1') `
+    -InnoSetupPath (Resolve-InnoSetupCompiler)
 
   Write-Host '[7/16] Building Windows x64 Release.'
   Invoke-CheckedCommand -FilePath 'flutter' -ArgumentList @(
@@ -575,14 +625,14 @@ try {
   $resolvedInnoSetup = Resolve-InnoSetupCompiler
   $numericVersion = "$BuildName.$BuildNumber"
   $innoArguments = @(
-    "/DMyAppVersion=`"$BuildName`"",
-    "/DMyAppDisplayVersion=`"$BuildName+$BuildNumber`"",
-    "/DMyAppNumericVersion=`"$numericVersion`"",
-    "/DMyAppOutputVersion=`"$outputVersion`"",
-    "/DVCRedistSource=`"$($vcRedist.path)`"",
+    (New-InnoStringDefineArgument -Name 'MyAppVersion' -Value $BuildName),
+    (New-InnoStringDefineArgument -Name 'MyAppDisplayVersion' -Value "$BuildName+$BuildNumber"),
+    (New-InnoStringDefineArgument -Name 'MyAppNumericVersion' -Value $numericVersion),
+    (New-InnoStringDefineArgument -Name 'MyAppOutputVersion' -Value $outputVersion),
+    (New-InnoStringDefineArgument -Name 'VCRedistSource' -Value $vcRedist.path),
     $installerScriptPath
   )
-  Invoke-CheckedCommand -FilePath $resolvedInnoSetup -ArgumentList $innoArguments `
+  Invoke-InnoSetupCompiler -FilePath $resolvedInnoSetup -ArgumentList $innoArguments `
     -FailureMessage 'Inno Setup compilation failed.'
 
   $installerExecutable = Join-Path $installerOutputDirectory "$outputBaseName.exe"

@@ -150,6 +150,12 @@ The installer path is:
 build/installer/SpeedyBill-Setup-1.0.0-rc.1-x64.exe
 ```
 
+`build/installer` is intentionally ephemeral generated output. The wrapper's
+required `flutter clean` removes the entire `build` tree, including installers
+and release manifests from earlier runs. Archive any release evidence that must
+be retained outside `build` after packaging; an older installer is not required
+to survive the next clean-before-build cycle.
+
 The corresponding final path is:
 
 ```text
