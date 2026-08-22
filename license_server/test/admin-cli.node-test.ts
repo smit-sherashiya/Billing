@@ -9,18 +9,30 @@ const workerToken = "worker-token-test-value";
 const accessClientId = "access-client-id-test-value";
 const accessClientSecret = "access-client-secret-test-value";
 
-test("production without Access credentials fails before HTTP", () => {
-  let requestCount = 0;
-  const fetcher = (async () => {
-    requestCount += 1;
-    return jsonResponse({});
-  }) as typeof fetch;
+test("production supports Worker bearer authentication without Access credentials", async () => {
+  const requests: Array<{ input: string | URL | Request; init?: RequestInit }> = [];
+  const client = createAdminClient(
+    environment(productionOrigin),
+    recordingFetch(requests, jsonResponse({ licences: [] })),
+  );
+
+  await client.call("GET", "/v1/admin/licenses");
+
+  assert.equal(requests.length, 1);
+  const headers = new Headers(requests[0]?.init?.headers);
+  assert.equal(headers.get("Authorization"), `Bearer ${workerToken}`);
+  assert.equal(headers.get("CF-Access-Client-Id"), null);
+  assert.equal(headers.get("CF-Access-Client-Secret"), null);
+});
+
+test("Worker bearer token remains required", () => {
+  const withoutToken = environment(productionOrigin);
+  delete withoutToken.LICENSE_ADMIN_TOKEN;
 
   assert.throws(
-    () => createAdminClient(environment(productionOrigin), fetcher),
-    /Cloudflare Access service-token credentials are required/,
+    () => createAdminClient(withoutToken),
+    /LICENSE_ADMIN_TOKEN must be set in the developer environment/,
   );
-  assert.equal(requestCount, 0);
 });
 
 test("production with only the Access client ID fails before HTTP", () => {

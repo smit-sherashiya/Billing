@@ -3,8 +3,6 @@ import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
 import { pathToFileURL } from "node:url";
 
-const productionAdminOrigin = "https://license.speedybill.in";
-
 type AdminCall = (method: string, path: string, body?: object) => Promise<unknown>;
 
 export interface AdminClient {
@@ -42,7 +40,9 @@ async function main(): Promise<void> {
   const client = createAdminClient();
   const [command, licenceId] = process.argv.slice(2);
 
-  if (command === undefined) {
+  if (command === "--help" || command === "-h") {
+    usage();
+  } else if (command === undefined) {
     usage();
     process.exitCode = 2;
   } else {
@@ -181,9 +181,8 @@ function resolveAccessCredentials(
   environment: NodeJS.ProcessEnv,
   apiUrl: string,
 ): AccessCredentials | undefined {
-  let origin: string;
   try {
-    origin = new URL(apiUrl).origin;
+    new URL(apiUrl);
   } catch (error) {
     throw new Error("LICENSE_ADMIN_API_URL must be a valid URL.", { cause: error });
   }
@@ -193,11 +192,6 @@ function resolveAccessCredentials(
   if ((clientId === undefined) !== (clientSecret === undefined)) {
     throw new Error(
       "CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET must be configured together.",
-    );
-  }
-  if (origin === productionAdminOrigin && clientId === undefined) {
-    throw new Error(
-      "Cloudflare Access service-token credentials are required for the production admin origin.",
     );
   }
   return clientId === undefined || clientSecret === undefined
