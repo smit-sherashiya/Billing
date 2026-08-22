@@ -26,7 +26,7 @@ import 'helpers/test_app_coordinator.dart';
 import 'helpers/test_data.dart';
 
 void main() {
-  testWidgets('shell keeps product branding separate from the operator photo', (
+  testWidgets('shell separates product, business, and operator identities', (
     tester,
   ) async {
     final fixture = await _ProfileFixture.create(withImages: true);
@@ -40,6 +40,38 @@ void main() {
       find.descendant(of: operatorAction, matching: find.byType(CircleAvatar)),
     );
     expect(avatar.foregroundImage, isA<MemoryImage>());
+    final businessName = find.byKey(const Key('business-identity-name'));
+    expect(businessName, findsOneWidget);
+    expect(tester.widget<Text>(businessName).data, 'JAY TEX');
+    expect(find.bySemanticsLabel('SpeedyBill logo'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('shell business identity follows Business Profile updates', (
+    tester,
+  ) async {
+    final fixture = await _ProfileFixture.create();
+    addTearDown(fixture.dispose);
+    await _pumpDashboard(tester, fixture, const Size(1280, 820));
+
+    final businessName = find.byKey(const Key('business-identity-name'));
+    expect(businessName, findsOneWidget);
+    expect(tester.widget<Text>(businessName).data, 'JAY TEX');
+
+    expect(
+      await fixture.coordinator.updateBusinessProfile(
+        data: validBusinessProfile(
+          legalBusinessName: 'ABC TEXTILES',
+          displayName: 'ABC TEXTILES',
+        ),
+        passwordConfirmation: 'current-password',
+      ),
+      isTrue,
+    );
+    await tester.pumpAndSettle();
+
+    expect(fixture.coordinator.activeProfile!.data.displayName, 'ABC TEXTILES');
+    expect(tester.widget<Text>(businessName).data, 'ABC TEXTILES');
     expect(find.text('JAY TEX'), findsNothing);
     expect(find.bySemanticsLabel('SpeedyBill logo'), findsOneWidget);
     expect(tester.takeException(), isNull);
