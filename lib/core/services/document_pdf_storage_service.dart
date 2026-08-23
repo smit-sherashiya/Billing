@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import '../../features/settings/domain/pdf_folder_repository.dart';
@@ -19,6 +20,26 @@ class StoredPdfFiles {
   const StoredPdfFiles({required this.currentFilePath});
 
   final String currentFilePath;
+}
+
+enum PdfIntegrityFailure {
+  missingMetadata,
+  wrongRevision,
+  wrongPath,
+  missingFile,
+  hashMismatch,
+  unreadableFile,
+}
+
+class PdfIntegrityResult {
+  const PdfIntegrityResult.usable(this.filePath) : failure = null;
+
+  const PdfIntegrityResult.unavailable(this.failure) : filePath = null;
+
+  final String? filePath;
+  final PdfIntegrityFailure? failure;
+
+  bool get isUsable => failure == null && filePath != null;
 }
 
 typedef PdfProcessLauncher =
@@ -81,6 +102,62 @@ class DocumentPdfStorageService {
       documentNumber: documentNumber,
     );
     return File(path).exists();
+  }
+
+  Future<PdfIntegrityResult> verifyCurrentPdf({
+    required PdfDocumentKind kind,
+    required String financialYear,
+    required int documentNumber,
+    required int currentRevision,
+    required int? storedRevision,
+    required String? storedFilePath,
+    required String? storedContentSha256,
+  }) async {
+    if (storedRevision == null ||
+        storedFilePath == null ||
+        storedContentSha256 == null ||
+        storedContentSha256.trim().isEmpty) {
+      return const PdfIntegrityResult.unavailable(
+        PdfIntegrityFailure.missingMetadata,
+      );
+    }
+    if (storedRevision != currentRevision) {
+      return const PdfIntegrityResult.unavailable(
+        PdfIntegrityFailure.wrongRevision,
+      );
+    }
+    final canonical = _normalizedAbsolute(
+      await latestFilePath(
+        kind: kind,
+        financialYear: financialYear,
+        documentNumber: documentNumber,
+      ),
+    );
+    if (!p.isAbsolute(storedFilePath) ||
+        !_samePath(_normalizedAbsolute(storedFilePath), canonical)) {
+      return const PdfIntegrityResult.unavailable(
+        PdfIntegrityFailure.wrongPath,
+      );
+    }
+    final file = File(canonical);
+    if (!file.existsSync()) {
+      return const PdfIntegrityResult.unavailable(
+        PdfIntegrityFailure.missingFile,
+      );
+    }
+    try {
+      final actual = sha256.convert(file.readAsBytesSync()).toString();
+      if (actual.toLowerCase() != storedContentSha256.trim().toLowerCase()) {
+        return const PdfIntegrityResult.unavailable(
+          PdfIntegrityFailure.hashMismatch,
+        );
+      }
+    } on Object {
+      return const PdfIntegrityResult.unavailable(
+        PdfIntegrityFailure.unreadableFile,
+      );
+    }
+    return PdfIntegrityResult.usable(canonical);
   }
 
   Future<void> openPdf(String filePath) async {
@@ -209,6 +286,12 @@ class DocumentPdfStorageService {
       }
     }
   }
+
+  String _normalizedAbsolute(String path) => p.normalize(p.absolute(path));
+
+  bool _samePath(String left, String right) => Platform.isWindows
+      ? left.toLowerCase() == right.toLowerCase()
+      : left == right;
 
   static const _reservedWindowsNames = {
     'CON',

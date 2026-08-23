@@ -46,26 +46,7 @@ bool FlutterWindow::OnCreate() {
           return;
         }
         if (call.method_name() == "restartApplication") {
-          wchar_t executable_path[MAX_PATH];
-          const DWORD path_length =
-              GetModuleFileNameW(nullptr, executable_path, MAX_PATH);
-          if (path_length == 0 || path_length == MAX_PATH) {
-            result->Error("restart_failed",
-                          "SpeedyBill could not locate its executable.");
-            return;
-          }
-          STARTUPINFOW startup_info{};
-          startup_info.cb = sizeof(startup_info);
-          PROCESS_INFORMATION process_info{};
-          if (!CreateProcessW(executable_path, nullptr, nullptr, nullptr, FALSE,
-                              CREATE_NEW_PROCESS_GROUP, nullptr, nullptr,
-                              &startup_info, &process_info)) {
-            result->Error("restart_failed",
-                          "SpeedyBill could not start a new process.");
-            return;
-          }
-          CloseHandle(process_info.hThread);
-          CloseHandle(process_info.hProcess);
+          restart_requested_ = true;
           critical_backup_write_ = false;
           result->Success();
           PostMessage(GetHandle(), WM_CLOSE, 0, 0);

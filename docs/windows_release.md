@@ -281,3 +281,11 @@ Do not commit a VC++ binary, release define JSON, certificate/private key, or
 generated installer. Do not distribute a final paid-client installer until
 both Authenticode signatures and timestamps verify and clean-machine acceptance
 has passed on Windows 10 x64 and Windows 11 x64.
+
+# Restore relaunch packaged check
+
+Before shipping a Windows package, perform one restore using a valid local
+restore point and select **Restart SpeedyBill**. Confirm that the original
+window exits, exactly one replacement process opens without an "already
+running" message, the restored database is loaded, and attempting to launch a
+second copy still shows the normal single-instance message.

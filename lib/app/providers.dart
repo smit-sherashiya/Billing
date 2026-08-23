@@ -332,9 +332,13 @@ final billApplicationServiceProvider = Provider<BillApplicationService>(
     repository: ref.watch(billRepositoryProvider),
     pdfService: ref.watch(billPdfServiceProvider),
     cancelLinkedTransaction: (challanId, {reason}) async {
-      await ref
+      final outcome = await ref
           .read(challanApplicationServiceProvider)
           .cancel(challanId, reason: reason);
+      return LinkedCancellationOutcome(
+        pdfError: outcome.pdfError,
+        linkedBillPdfError: outcome.linkedBillPdfError,
+      );
     },
   ),
 );

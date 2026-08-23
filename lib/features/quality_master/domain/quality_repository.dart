@@ -1,6 +1,17 @@
 import '../../../core/models/active_status_filter.dart';
 import 'quality.dart';
 
+class LastActiveQualityException implements Exception {
+  const LastActiveQualityException();
+
+  String get message =>
+      'At least one Quality must remain active. Activate or add another '
+      'Quality before deactivating this one.';
+
+  @override
+  String toString() => message;
+}
+
 abstract interface class QualityRepository {
   Future<void> ensureDefaultSeeded();
 

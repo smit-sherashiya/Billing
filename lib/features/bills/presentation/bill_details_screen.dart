@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -66,7 +64,6 @@ class _BillDocumentOutputGroup extends StatelessWidget {
 class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
   late Future<Bill?> _bill;
   late Future<List<BillRevision>> _revisions;
-  String? _canonicalPdfPath;
   bool _canonicalPdfExists = false;
   bool _working = false;
 
@@ -84,19 +81,11 @@ class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
   Future<Bill?> _loadBill() async {
     final bill = await ref.read(billRepositoryProvider).getById(widget.billId);
     if (bill == null || bill.isDraft) {
-      _canonicalPdfPath = null;
       _canonicalPdfExists = false;
       return bill;
     }
-    final storage = ref.read(documentPdfStorageServiceProvider);
-    final path = await storage.latestFilePath(
-      kind: PdfDocumentKind.bill,
-      financialYear: bill.financialYear,
-      documentNumber: bill.documentNumber,
-    );
-    _canonicalPdfPath = path;
-    _canonicalPdfExists =
-        bill.currentPdfPath != null && File(path).existsSync();
+    final verification = await _verifyBillPdf(bill);
+    _canonicalPdfExists = verification.isUsable;
     return bill;
   }
 
@@ -132,6 +121,11 @@ class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
     }
   }
 
+  Future<void> _edit(Bill bill) async {
+    await context.push<Object?>('/bills/${bill.id}/edit');
+    if (mounted) setState(_reload);
+  }
+
   Future<void> _print(Bill bill) async {
     final taxErrors = const BillValidationService().validatePersistedTaxPolicy(
       bill,
@@ -143,14 +137,15 @@ class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
       ).showSnackBar(SnackBar(content: Text(taxErrors.values.join(' '))));
       return;
     }
-    final path = _canonicalPdfPath;
-    if (path == null || !File(path).existsSync()) {
+    final verification = await _verifyBillPdf(bill);
+    final path = verification.filePath;
+    if (!verification.isUsable || path == null) {
       if (!mounted) return;
       setState(() => _canonicalPdfExists = false);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'PDF missing. Regenerate the Bill PDF before printing.',
+            'PDF unavailable or stale. Regenerate the Bill PDF before printing.',
           ),
         ),
       );
@@ -159,13 +154,16 @@ class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
     await ref.read(billPrintServiceProvider).printPdf(bill, path);
   }
 
-  Future<void> _openPdf() async {
-    final path = _canonicalPdfPath;
-    if (path == null || !File(path).existsSync()) {
+  Future<void> _openPdf(Bill bill) async {
+    final verification = await _verifyBillPdf(bill);
+    final path = verification.filePath;
+    if (!verification.isUsable || path == null) {
       if (!mounted) return;
       setState(() => _canonicalPdfExists = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('PDF missing. Regenerate the Bill PDF.')),
+        const SnackBar(
+          content: Text('PDF unavailable or stale. Regenerate the Bill PDF.'),
+        ),
       );
       return;
     }
@@ -177,6 +175,23 @@ class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
         SnackBar(content: Text('Could not open the Bill PDF: $error')),
       );
     }
+  }
+
+  Future<PdfIntegrityResult> _verifyBillPdf(Bill bill) async {
+    final record = await ref
+        .read(billRepositoryProvider)
+        .getCurrentPdf(bill.id);
+    return ref
+        .read(documentPdfStorageServiceProvider)
+        .verifyCurrentPdf(
+          kind: PdfDocumentKind.bill,
+          financialYear: bill.financialYear,
+          documentNumber: bill.documentNumber,
+          currentRevision: bill.currentRevision,
+          storedRevision: record?.revisionNumber,
+          storedFilePath: record?.filePath,
+          storedContentSha256: record?.contentSha256,
+        );
   }
 
   Future<void> _openFolder(Bill bill) async {
@@ -241,9 +256,29 @@ class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
     if (value == null) return;
     setState(() => _working = true);
     try {
-      await ref
+      final outcome = await ref
           .read(billApplicationServiceProvider)
           .cancel(bill.id, reason: value);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            outcome.pdfGenerated
+                ? 'Cancellation saved successfully.'
+                : 'Cancellation was saved, but a cancelled PDF needs retry.',
+          ),
+        ),
+      );
+    } on Object {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Cancellation was not saved. The documents remain unchanged; '
+            'please retry.',
+          ),
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() {
@@ -378,7 +413,7 @@ class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
         onViewHistory: _working
             ? null
             : () => context.push('/history/transactions/${bill.challanId}'),
-        onOpenPdf: !_working && hasCurrentPdf ? _openPdf : null,
+        onOpenPdf: !_working && hasCurrentPdf ? () => _openPdf(bill) : null,
         onPrintPdf: !_working && hasCurrentPdf && taxSupported
             ? () => _print(bill)
             : null,
@@ -391,7 +426,7 @@ class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
       children: [
         if (bill.canEdit)
           FilledButton.icon(
-            onPressed: () => context.push('/bills/${bill.id}/edit'),
+            onPressed: () => _edit(bill),
             icon: const Icon(Icons.edit_outlined),
             label: Text(bill.isDraft ? 'Resume Draft' : 'Edit Bill'),
           ),
@@ -404,7 +439,7 @@ class _BillDetailsScreenState extends ConsumerState<BillDetailsScreen> {
         ),
         if (!bill.isDraft && hasCurrentPdf)
           _BillDocumentOutputGroup(
-            onOpen: _working ? null : _openPdf,
+            onOpen: _working ? null : () => _openPdf(bill),
             onOpenFolder: _working ? null : () => _openFolder(bill),
             onPrint: _working || !taxSupported ? null : () => _print(bill),
           ),

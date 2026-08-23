@@ -6,6 +6,7 @@ import '../../../shared/presentation/design_system/design_system.dart';
 import '../../../shared/presentation/desktop_shell.dart';
 import '../../../shared/presentation/detail_field.dart';
 import '../domain/quality.dart';
+import '../domain/quality_repository.dart';
 import 'quality_master_screen.dart';
 
 class QualityDetailsScreen extends ConsumerStatefulWidget {
@@ -59,10 +60,14 @@ class _QualityDetailsScreenState extends ConsumerState<QualityDetailsScreen> {
       );
       if (confirmed != true) return;
     }
-    await ref
-        .read(qualityRepositoryProvider)
-        .setActive(quality.id, !quality.isActive);
-    if (mounted) setState(_reload);
+    try {
+      await ref
+          .read(qualityRepositoryProvider)
+          .setActive(quality.id, !quality.isActive);
+      if (mounted) setState(_reload);
+    } on LastActiveQualityException catch (error) {
+      if (mounted) showSpeedySnackBar(context, error.message);
+    }
   }
 
   @override

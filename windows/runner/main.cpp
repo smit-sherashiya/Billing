@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include "flutter_window.h"
+#include "restart_handoff.h"
 #include "utils.h"
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
@@ -58,7 +59,39 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     ::DispatchMessage(&msg);
   }
 
+  const bool restart_requested = window.restart_requested();
   ::CoUninitialize();
-  ::CloseHandle(single_instance_mutex);
+  const bool shutdown_complete = FinalizeSingleInstanceAndMaybeRelaunch(
+      restart_requested,
+      [&single_instance_mutex]() {
+        ::CloseHandle(single_instance_mutex);
+        single_instance_mutex = nullptr;
+      },
+      []() {
+        wchar_t executable_path[MAX_PATH];
+        const DWORD path_length =
+            ::GetModuleFileNameW(nullptr, executable_path, MAX_PATH);
+        if (path_length == 0 || path_length == MAX_PATH) {
+          return false;
+        }
+        STARTUPINFOW startup_info{};
+        startup_info.cb = sizeof(startup_info);
+        PROCESS_INFORMATION process_info{};
+        if (!::CreateProcessW(executable_path, nullptr, nullptr, nullptr, FALSE,
+                              CREATE_NEW_PROCESS_GROUP, nullptr, nullptr,
+                              &startup_info, &process_info)) {
+          return false;
+        }
+        ::CloseHandle(process_info.hThread);
+        ::CloseHandle(process_info.hProcess);
+        return true;
+      });
+  if (!shutdown_complete) {
+    ::MessageBoxW(nullptr,
+                  L"Data restore completed, but SpeedyBill could not restart "
+                  L"automatically. Please start SpeedyBill again.",
+                  L"SpeedyBill", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
+    return EXIT_FAILURE;
+  }
   return EXIT_SUCCESS;
 }

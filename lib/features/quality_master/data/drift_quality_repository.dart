@@ -72,6 +72,25 @@ class DriftQualityRepository implements QualityRepository {
   Future<void> setActive(int id, bool isActive) async {
     final now = _clock().toUtc();
     await _database.transaction(() async {
+      final existing = await (_database.select(
+        _database.qualities,
+      )..where((row) => row.id.equals(id))).getSingleOrNull();
+      if (existing == null) {
+        throw StateError('Quality $id was not found.');
+      }
+      if (!isActive && existing.isActive) {
+        final activeCount = _database.qualities.id.count(
+          filter: _database.qualities.isActive.equals(true),
+        );
+        final count =
+            await (_database.selectOnly(_database.qualities)
+                  ..addColumns([activeCount]))
+                .map((row) => row.read(activeCount)!)
+                .getSingle();
+        if (count <= 1) {
+          throw const LastActiveQualityException();
+        }
+      }
       final changed =
           await (_database.update(
             _database.qualities,

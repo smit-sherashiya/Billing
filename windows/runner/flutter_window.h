@@ -17,6 +17,8 @@ class FlutterWindow : public Win32Window {
   explicit FlutterWindow(const flutter::DartProject& project);
   virtual ~FlutterWindow();
 
+  bool restart_requested() const { return restart_requested_; }
+
  protected:
   // Win32Window:
   bool OnCreate() override;
@@ -33,6 +35,7 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       backup_guard_channel_;
   bool critical_backup_write_ = false;
+  bool restart_requested_ = false;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

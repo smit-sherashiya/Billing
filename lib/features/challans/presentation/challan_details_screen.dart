@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -27,9 +25,7 @@ class _ChallanDetailsScreenState extends ConsumerState<ChallanDetailsScreen> {
   late Future<Challan?> _challan;
   late Future<List<ChallanRevision>> _revisions;
   bool _working = false;
-  String? _canonicalPdfPath;
   bool _canonicalPdfExists = false;
-  String? _linkedBillPdfPath;
   bool _linkedBillPdfExists = false;
   Bill? _linkedBill;
 
@@ -51,40 +47,21 @@ class _ChallanDetailsScreenState extends ConsumerState<ChallanDetailsScreen> {
         .read(challanRepositoryProvider)
         .getById(widget.challanId);
     if (challan == null) {
-      _canonicalPdfPath = null;
       _canonicalPdfExists = false;
-      _linkedBillPdfPath = null;
       _linkedBillPdfExists = false;
       return null;
     }
     _linkedBill = await ref
         .read(billRepositoryProvider)
         .getByChallanId(challan.id);
-    final path = await ref
-        .read(documentPdfStorageServiceProvider)
-        .latestFilePath(
-          kind: PdfDocumentKind.challan,
-          financialYear: challan.financialYear,
-          documentNumber: challan.documentNumber,
-        );
-    _canonicalPdfPath = path;
-    _canonicalPdfExists =
-        challan.currentPdfPath != null && File(path).existsSync();
+    final verification = await _verifyChallanPdf(challan);
+    _canonicalPdfExists = verification.isUsable;
     final linkedBill = _linkedBill;
     if (linkedBill == null || linkedBill.isDraft) {
-      _linkedBillPdfPath = null;
       _linkedBillPdfExists = false;
     } else {
-      final linkedPath = await ref
-          .read(documentPdfStorageServiceProvider)
-          .latestFilePath(
-            kind: PdfDocumentKind.bill,
-            financialYear: linkedBill.financialYear,
-            documentNumber: linkedBill.documentNumber,
-          );
-      _linkedBillPdfPath = linkedPath;
-      _linkedBillPdfExists =
-          linkedBill.currentPdfPath != null && File(linkedPath).existsSync();
+      final linkedVerification = await _verifyBillPdf(linkedBill);
+      _linkedBillPdfExists = linkedVerification.isUsable;
     }
     return challan;
   }
@@ -120,15 +97,31 @@ class _ChallanDetailsScreenState extends ConsumerState<ChallanDetailsScreen> {
     }
   }
 
+  Future<void> _edit(Challan challan) async {
+    await context.push<Object?>('/challans/${challan.id}/edit');
+    if (mounted) setState(_reload);
+  }
+
+  Future<void> _openLinkedBill(Challan challan) async {
+    final linkedBill = _linkedBill;
+    if (linkedBill != null) {
+      context.pushReplacement('/bills/${linkedBill.id}');
+      return;
+    }
+    await context.push<Object?>('/challans/${challan.id}/bill');
+    if (mounted) setState(_reload);
+  }
+
   Future<void> _print(Challan challan) async {
-    final path = _canonicalPdfPath;
-    if (path == null || !File(path).existsSync()) {
+    final verification = await _verifyChallanPdf(challan);
+    final path = verification.filePath;
+    if (!verification.isUsable || path == null) {
       if (!mounted) return;
       setState(() => _canonicalPdfExists = false);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'PDF missing. Regenerate the Challan PDF before printing.',
+            'PDF unavailable or stale. Regenerate the Challan PDF before printing.',
           ),
         ),
       );
@@ -137,14 +130,17 @@ class _ChallanDetailsScreenState extends ConsumerState<ChallanDetailsScreen> {
     await ref.read(challanPrintServiceProvider).printPdf(challan, path);
   }
 
-  Future<void> _openPdf() async {
-    final path = _canonicalPdfPath;
-    if (path == null || !File(path).existsSync()) {
+  Future<void> _openPdf(Challan challan) async {
+    final verification = await _verifyChallanPdf(challan);
+    final path = verification.filePath;
+    if (!verification.isUsable || path == null) {
       if (!mounted) return;
       setState(() => _canonicalPdfExists = false);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('PDF missing. Regenerate the Challan PDF.'),
+          content: Text(
+            'PDF unavailable or stale. Regenerate the Challan PDF.',
+          ),
         ),
       );
       return;
@@ -159,21 +155,30 @@ class _ChallanDetailsScreenState extends ConsumerState<ChallanDetailsScreen> {
     }
   }
 
-  Future<void> _openCancelledPdfs() async {
-    final challanPath = _canonicalPdfPath;
-    final billPath = _linkedBillPdfPath;
-    if (challanPath == null ||
-        billPath == null ||
-        !File(challanPath).existsSync() ||
-        !File(billPath).existsSync()) {
+  Future<void> _openCancelledPdfs(Challan challan) async {
+    final linkedBill = _linkedBill;
+    final challanVerification = await _verifyChallanPdf(challan);
+    final billVerification = linkedBill == null
+        ? const PdfIntegrityResult.unavailable(
+            PdfIntegrityFailure.missingMetadata,
+          )
+        : await _verifyBillPdf(linkedBill);
+    final challanPath = challanVerification.filePath;
+    final billPath = billVerification.filePath;
+    if (!challanVerification.isUsable ||
+        !billVerification.isUsable ||
+        challanPath == null ||
+        billPath == null) {
       if (!mounted) return;
       setState(() {
-        _canonicalPdfExists = File(challanPath ?? '').existsSync();
-        _linkedBillPdfExists = File(billPath ?? '').existsSync();
+        _canonicalPdfExists = challanVerification.isUsable;
+        _linkedBillPdfExists = billVerification.isUsable;
       });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('A cancelled PDF is missing. Retry both PDFs.'),
+          content: Text(
+            'A cancelled PDF is unavailable or stale. Retry both PDFs.',
+          ),
         ),
       );
       return;
@@ -188,6 +193,40 @@ class _ChallanDetailsScreenState extends ConsumerState<ChallanDetailsScreen> {
         SnackBar(content: Text('Could not open the cancelled PDFs: $error')),
       );
     }
+  }
+
+  Future<PdfIntegrityResult> _verifyChallanPdf(Challan challan) async {
+    final record = await ref
+        .read(challanRepositoryProvider)
+        .getCurrentPdf(challan.id);
+    return ref
+        .read(documentPdfStorageServiceProvider)
+        .verifyCurrentPdf(
+          kind: PdfDocumentKind.challan,
+          financialYear: challan.financialYear,
+          documentNumber: challan.documentNumber,
+          currentRevision: challan.currentRevision,
+          storedRevision: record?.revisionNumber,
+          storedFilePath: record?.filePath,
+          storedContentSha256: record?.contentSha256,
+        );
+  }
+
+  Future<PdfIntegrityResult> _verifyBillPdf(Bill bill) async {
+    final record = await ref
+        .read(billRepositoryProvider)
+        .getCurrentPdf(bill.id);
+    return ref
+        .read(documentPdfStorageServiceProvider)
+        .verifyCurrentPdf(
+          kind: PdfDocumentKind.bill,
+          financialYear: bill.financialYear,
+          documentNumber: bill.documentNumber,
+          currentRevision: bill.currentRevision,
+          storedRevision: record?.revisionNumber,
+          storedFilePath: record?.filePath,
+          storedContentSha256: record?.contentSha256,
+        );
   }
 
   Future<void> _openFolder(Challan challan) async {
@@ -273,7 +312,21 @@ class _ChallanDetailsScreenState extends ConsumerState<ChallanDetailsScreen> {
             ),
           ),
         );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Cancellation saved successfully.')),
+        );
       }
+    } on Object {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Cancellation was not saved. The documents remain unchanged; '
+            'please retry.',
+          ),
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() {
@@ -343,9 +396,9 @@ class _ChallanDetailsScreenState extends ConsumerState<ChallanDetailsScreen> {
                             context.push('/history/transactions/${challan.id}'),
                   onOpenPdf: !_working && hasCurrentPdf
                       ? (_linkedBill == null
-                            ? _openPdf
+                            ? () => _openPdf(challan)
                             : (_linkedBillPdfExists
-                                  ? _openCancelledPdfs
+                                  ? () => _openCancelledPdfs(challan)
                                   : null))
                       : null,
                   openPdfLabel: _linkedBill == null ? 'Open PDF' : 'Open PDFs',
@@ -368,7 +421,7 @@ class _ChallanDetailsScreenState extends ConsumerState<ChallanDetailsScreen> {
                   children: [
                     FilledButton.icon(
                       onPressed: challan.canEdit && !_working
-                          ? () => context.push('/challans/${challan.id}/edit')
+                          ? () => _edit(challan)
                           : null,
                       icon: const Icon(Icons.edit_outlined),
                       label: const Text('Edit'),
@@ -379,11 +432,7 @@ class _ChallanDetailsScreenState extends ConsumerState<ChallanDetailsScreen> {
                           challan.status != ChallanStatus.cancelled &&
                               hasCurrentPdf &&
                               !_working
-                          ? () => _linkedBill == null
-                                ? context.push('/challans/${challan.id}/bill')
-                                : context.pushReplacement(
-                                    '/bills/${_linkedBill!.id}',
-                                  )
+                          ? () => _openLinkedBill(challan)
                           : null,
                       icon: const Icon(Icons.receipt_long_outlined),
                       label: Text(
@@ -392,7 +441,7 @@ class _ChallanDetailsScreenState extends ConsumerState<ChallanDetailsScreen> {
                     ),
                     if (hasCurrentPdf)
                       _DocumentOutputGroup(
-                        onOpen: _working ? null : _openPdf,
+                        onOpen: _working ? null : () => _openPdf(challan),
                         onOpenFolder: _working
                             ? null
                             : () => _openFolder(challan),

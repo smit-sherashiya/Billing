@@ -35,7 +35,7 @@ class _BrokerListScreenState extends ConsumerState<BrokerListScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (widget.initialQuery?.isNotEmpty == true) {
         controller.setQuery(widget.initialQuery!);
-      } else if (!controller.initialized) {
+      } else {
         controller.load();
       }
     });
@@ -53,6 +53,13 @@ class _BrokerListScreenState extends ConsumerState<BrokerListScreen> {
     _searchDebounce = Timer(const Duration(milliseconds: 250), () {
       ref.read(brokerListControllerProvider).setQuery(value);
     });
+  }
+
+  Future<void> _open(String location) async {
+    await context.push<Object?>(location);
+    if (mounted) {
+      await ref.read(brokerListControllerProvider).load();
+    }
   }
 
   Future<void> _changeActiveState(Broker broker) async {
@@ -106,7 +113,7 @@ class _BrokerListScreenState extends ConsumerState<BrokerListScreen> {
                       key: const Key('add-broker-action'),
                       label: 'Add Broker',
                       icon: Icons.add,
-                      onPressed: () => context.push('/brokers/new'),
+                      onPressed: () => _open('/brokers/new'),
                     ),
                   ],
                 ),
@@ -205,7 +212,7 @@ class _BrokerListScreenState extends ConsumerState<BrokerListScreen> {
                 _searchController.clear();
                 ref.read(brokerListControllerProvider).setQuery('');
               }
-            : () => context.push('/brokers/new'),
+            : () => _open('/brokers/new'),
       );
     }
     return Column(
@@ -245,8 +252,8 @@ class _BrokerListScreenState extends ConsumerState<BrokerListScreen> {
                     SpeedyMasterRecordColumn(value: details.city, width: 116),
                   ],
                   isActive: broker.isActive,
-                  onView: () => context.push('/brokers/${broker.id}'),
-                  onEdit: () => context.push('/brokers/${broker.id}/edit'),
+                  onView: () => _open('/brokers/${broker.id}'),
+                  onEdit: () => _open('/brokers/${broker.id}/edit'),
                   onToggleActive: () => _changeActiveState(broker),
                 );
               },

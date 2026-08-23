@@ -9,6 +9,7 @@ import '../../../core/models/active_status_filter.dart';
 import '../../../shared/presentation/design_system/design_system.dart';
 import '../../../shared/presentation/desktop_shell.dart';
 import '../domain/quality.dart';
+import '../domain/quality_repository.dart';
 import '../domain/quality_validation_service.dart';
 
 Future<bool> showQualityEditorDialog(
@@ -101,10 +102,14 @@ class _QualityMasterScreenState extends ConsumerState<QualityMasterScreen> {
       );
       if (confirmed != true) return;
     }
-    await ref
-        .read(qualityRepositoryProvider)
-        .setActive(quality.id, !quality.isActive);
-    if (mounted) setState(_reload);
+    try {
+      await ref
+          .read(qualityRepositoryProvider)
+          .setActive(quality.id, !quality.isActive);
+      if (mounted) setState(_reload);
+    } on LastActiveQualityException catch (error) {
+      if (mounted) showSpeedySnackBar(context, error.message);
+    }
   }
 
   @override

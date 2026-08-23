@@ -32,6 +32,16 @@ class _PartyDetailsScreenState extends ConsumerState<PartyDetailsScreen> {
     _party = ref.read(partyRepositoryProvider).getById(widget.partyId);
   }
 
+  Future<void> _edit(Party party) async {
+    await context.push<Object?>('/parties/${party.id}/edit');
+    if (mounted) setState(_reload);
+  }
+
+  Future<void> _createChallan(Party party) async {
+    await context.push<Object?>('/parties/${party.id}/challans/new');
+    if (mounted) setState(_reload);
+  }
+
   Future<void> _toggleActive(Party party) async {
     if (party.isActive) {
       final confirmed = await showDialog<bool>(
@@ -101,14 +111,14 @@ class _PartyDetailsScreenState extends ConsumerState<PartyDetailsScreen> {
                   key: const Key('edit-party-action'),
                   label: 'Edit Party',
                   icon: Icons.edit_outlined,
-                  onPressed: () => context.push('/parties/${party.id}/edit'),
+                  onPressed: () => _edit(party),
                 ),
                 SpeedyButton.secondary(
                   key: const Key('create-challan-action'),
                   label: 'Create Challan',
                   icon: Icons.add,
                   onPressed: party.isActive
-                      ? () => context.push('/parties/${party.id}/challans/new')
+                      ? () => _createChallan(party)
                       : null,
                 ),
               ],

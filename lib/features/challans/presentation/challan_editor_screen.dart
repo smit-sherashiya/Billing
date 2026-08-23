@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -171,16 +170,26 @@ class _ChallanEditorScreenState extends ConsumerState<ChallanEditorScreen> {
   }
 
   Future<void> _resolveExistingPdf(Challan challan) async {
-    final canonical = await ref
+    final verification = await _verifyCurrentPdf(challan);
+    _latestPdfPath = verification.filePath;
+    _pdfFailed = !verification.isUsable;
+  }
+
+  Future<PdfIntegrityResult> _verifyCurrentPdf(Challan challan) async {
+    final record = await ref
+        .read(challanRepositoryProvider)
+        .getCurrentPdf(challan.id);
+    return ref
         .read(documentPdfStorageServiceProvider)
-        .latestFilePath(
+        .verifyCurrentPdf(
           kind: PdfDocumentKind.challan,
           financialYear: challan.financialYear,
           documentNumber: challan.documentNumber,
+          currentRevision: challan.currentRevision,
+          storedRevision: record?.revisionNumber,
+          storedFilePath: record?.filePath,
+          storedContentSha256: record?.contentSha256,
         );
-    _latestPdfPath = canonical;
-    _pdfFailed =
-        challan.currentPdfPath == null || !File(canonical).existsSync();
   }
 
   void _addRow({
@@ -360,23 +369,15 @@ class _ChallanEditorScreenState extends ConsumerState<ChallanEditorScreen> {
       final linkedBill = await ref
           .read(billRepositoryProvider)
           .getByChallanId(outcome.challan.id);
-      final latestPath =
-          outcome.latestPdfPath ??
-          await ref
-              .read(documentPdfStorageServiceProvider)
-              .latestFilePath(
-                kind: PdfDocumentKind.challan,
-                financialYear: outcome.challan.financialYear,
-                documentNumber: outcome.challan.documentNumber,
-              );
+      final verification = await _verifyCurrentPdf(outcome.challan);
       if (!mounted) return false;
       setState(() {
         _existing = outcome.challan;
         _linkedBill = linkedBill;
         _dirty = false;
         _editing = false;
-        _pdfFailed = outcome.pdfError != null;
-        _latestPdfPath = latestPath;
+        _pdfFailed = outcome.pdfError != null || !verification.isUsable;
+        _latestPdfPath = verification.filePath;
       });
       if (_pdfFailed) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -425,20 +426,12 @@ class _ChallanEditorScreenState extends ConsumerState<ChallanEditorScreen> {
           .read(challanApplicationServiceProvider)
           .regeneratePdf(_existing!.id);
       if (!mounted) return false;
-      final latestPath =
-          outcome.latestPdfPath ??
-          await ref
-              .read(documentPdfStorageServiceProvider)
-              .latestFilePath(
-                kind: PdfDocumentKind.challan,
-                financialYear: outcome.challan.financialYear,
-                documentNumber: outcome.challan.documentNumber,
-              );
+      final verification = await _verifyCurrentPdf(outcome.challan);
       if (!mounted) return false;
       setState(() {
         _existing = outcome.challan;
-        _pdfFailed = outcome.pdfError != null;
-        _latestPdfPath = latestPath;
+        _pdfFailed = outcome.pdfError != null || !verification.isUsable;
+        _latestPdfPath = verification.filePath;
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -449,7 +442,7 @@ class _ChallanEditorScreenState extends ConsumerState<ChallanEditorScreen> {
           ),
         ),
       );
-      return outcome.pdfGenerated;
+      return outcome.pdfGenerated && verification.isUsable;
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -466,19 +459,24 @@ class _ChallanEditorScreenState extends ConsumerState<ChallanEditorScreen> {
         _pdfFailed) {
       return;
     }
-    if (!File(path).existsSync()) {
+    final verification = await _verifyCurrentPdf(challan);
+    if (!verification.isUsable || verification.filePath == null) {
       if (!mounted) return;
       setState(() => _pdfFailed = true);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('PDF missing. Use Retry PDF before printing.'),
+          content: Text(
+            'PDF unavailable or stale. Use Retry PDF before printing.',
+          ),
         ),
       );
       return;
     }
     setState(() => _printing = true);
     try {
-      await ref.read(challanPrintServiceProvider).printPdf(challan, path);
+      await ref
+          .read(challanPrintServiceProvider)
+          .printPdf(challan, verification.filePath!);
     } on Object catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -491,17 +489,33 @@ class _ChallanEditorScreenState extends ConsumerState<ChallanEditorScreen> {
   }
 
   Future<void> _openPdf() async {
+    final challan = _existing;
     final path = _latestPdfPath;
-    if (_pdfFailed || path == null || !File(path).existsSync()) {
+    if (_pdfFailed || challan == null || path == null) {
       if (!mounted) return;
       setState(() => _pdfFailed = true);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('PDF missing. Use Retry PDF.')),
+        const SnackBar(
+          content: Text('PDF unavailable or stale. Use Retry PDF.'),
+        ),
+      );
+      return;
+    }
+    final verification = await _verifyCurrentPdf(challan);
+    if (!verification.isUsable || verification.filePath == null) {
+      if (!mounted) return;
+      setState(() => _pdfFailed = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('PDF unavailable or stale. Use Retry PDF.'),
+        ),
       );
       return;
     }
     try {
-      await ref.read(documentPdfStorageServiceProvider).openPdf(path);
+      await ref
+          .read(documentPdfStorageServiceProvider)
+          .openPdf(verification.filePath!);
     } on Object catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

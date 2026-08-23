@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:dreamt_billing/app/providers.dart';
 import 'package:dreamt_billing/app/router.dart';
 import 'package:dreamt_billing/core/database/app_database.dart';
@@ -541,6 +542,31 @@ void main() {
     },
   );
 
+  testWidgets('tampered current PDFs are disabled until regeneration', (
+    tester,
+  ) async {
+    final harness = (await tester.runAsync(_Harness.create))!;
+    addTearDown(harness.dispose);
+    final challan = await harness.saveChallan();
+    final bill = await harness.saveBill(challan);
+    final billRecord = (await harness.bills.getCurrentPdf(bill.id))!;
+    File(billRecord.filePath).writeAsBytesSync([99, 98, 97], flush: true);
+
+    harness.router.go('/bills/${bill.id}');
+    await harness.pump(tester);
+    expect(
+      find.text('PDF unavailable for the current revision.'),
+      findsOneWidget,
+    );
+    expect(find.text('Open PDF'), findsNothing);
+    expect(find.text('Print'), findsNothing);
+
+    await tester.tap(find.text('Regenerate'));
+    await _pumpUntil(tester, find.text('Regenerate PDF'));
+    expect(find.text('Open PDF'), findsOneWidget);
+    expect(find.text('Print'), findsOneWidget);
+  });
+
   testWidgets('unsaved navigation offers Save, Discard and Stay choices', (
     tester,
   ) async {
@@ -634,6 +660,104 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Bill cancellation repository failure is safe and actionable', (
+    tester,
+  ) async {
+    final harness = (await tester.runAsync(_Harness.create))!;
+    addTearDown(harness.dispose);
+    final challan = await harness.saveChallan();
+    final bill = await harness.saveBill(challan);
+    await harness.database.customStatement('''
+      CREATE TRIGGER fail_ui_cancellation
+      BEFORE UPDATE OF status ON challans
+      WHEN NEW.status = 'cancelled'
+      BEGIN
+        SELECT RAISE(ABORT, 'synthetic internal cancellation failure');
+      END;
+    ''');
+
+    harness.router.go('/bills/${bill.id}');
+    await harness.pump(tester);
+    await _cancelBillFromDetails(tester, reason: 'Should remain active');
+    await _pumpUntil(tester, find.textContaining('Cancellation was not saved'));
+
+    expect(
+      (await harness.bills.getById(bill.id))!.status,
+      BillStatus.finalised,
+    );
+    expect(
+      (await harness.challans.getById(challan.id))!.status,
+      ChallanStatus.billed,
+    );
+    expect(find.textContaining('synthetic internal'), findsNothing);
+  });
+
+  testWidgets(
+    'Bill cancellation reports saved state when PDF retry is needed',
+    (tester) async {
+      final harness = (await tester.runAsync(_Harness.create))!;
+      addTearDown(harness.dispose);
+      final challan = await harness.saveChallan();
+      final bill = await harness.saveBill(challan);
+      harness.billPdf.failNext = true;
+
+      harness.router.go('/bills/${bill.id}');
+      await harness.pump(tester);
+      await _cancelBillFromDetails(tester, reason: 'PDF failure distinction');
+      await _pumpUntil(
+        tester,
+        find.text('Cancellation was saved, but a cancelled PDF needs retry.'),
+      );
+      await _pumpUntil(tester, find.text('CANCELLED'));
+
+      expect(
+        (await harness.bills.getById(bill.id))!.status,
+        BillStatus.cancelled,
+      );
+      expect(
+        (await harness.challans.getById(challan.id))!.status,
+        ChallanStatus.cancelled,
+      );
+      expect(find.text('Retry PDF'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Bill cancellation success feedback and behavior are unchanged', (
+    tester,
+  ) async {
+    final harness = (await tester.runAsync(_Harness.create))!;
+    addTearDown(harness.dispose);
+    final challan = await harness.saveChallan();
+    final bill = await harness.saveBill(challan);
+
+    harness.router.go('/bills/${bill.id}');
+    await harness.pump(tester);
+    await _cancelBillFromDetails(tester, reason: 'Normal cancellation');
+    await _pumpUntil(tester, find.text('Cancellation saved successfully.'));
+    await _pumpUntil(tester, find.text('CANCELLED'));
+
+    expect(
+      (await harness.bills.getById(bill.id))!.status,
+      BillStatus.cancelled,
+    );
+    expect(find.text('CANCELLED'), findsOneWidget);
+    expect(find.text('Open PDF'), findsOneWidget);
+  });
+}
+
+Future<void> _cancelBillFromDetails(
+  WidgetTester tester, {
+  required String reason,
+}) async {
+  await tester.tap(find.text('Cancel Bill'));
+  await tester.pumpAndSettle();
+  await tester.enterText(
+    find.widgetWithText(TextField, 'Cancellation reason'),
+    reason,
+  );
+  await tester.pump();
+  await tester.tap(find.widgetWithText(FilledButton, 'Cancel Both'));
 }
 
 Future<void> _expectFixedEditDoneControl(
@@ -922,7 +1046,7 @@ class _ObservedChallanPdfService implements ChallanPdfService {
     return GeneratedChallanPdf(
       filePath: latest.path,
       latestFilePath: latest.path,
-      contentSha256: '1'.padLeft(64, '0'),
+      contentSha256: sha256.convert(bytes).toString(),
       bytes: bytes,
     );
   }
@@ -958,7 +1082,7 @@ class _ObservedBillPdfService implements BillPdfService {
     return GeneratedBillPdf(
       filePath: latest.path,
       latestFilePath: latest.path,
-      contentSha256: '2'.padLeft(64, '0'),
+      contentSha256: sha256.convert(bytes).toString(),
       bytes: bytes,
     );
   }

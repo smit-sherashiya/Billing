@@ -35,7 +35,7 @@ class _PartyListScreenState extends ConsumerState<PartyListScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (widget.initialQuery.isNotEmpty) {
         controller.setQuery(widget.initialQuery);
-      } else if (!controller.initialized) {
+      } else {
         controller.load();
       }
     });
@@ -53,6 +53,13 @@ class _PartyListScreenState extends ConsumerState<PartyListScreen> {
     _searchDebounce = Timer(const Duration(milliseconds: 250), () {
       ref.read(partyListControllerProvider).setQuery(value);
     });
+  }
+
+  Future<void> _open(String location) async {
+    await context.push<Object?>(location);
+    if (mounted) {
+      await ref.read(partyListControllerProvider).load();
+    }
   }
 
   Future<void> _changeActiveState(Party party) async {
@@ -107,7 +114,7 @@ class _PartyListScreenState extends ConsumerState<PartyListScreen> {
                       key: const Key('add-party-action'),
                       label: 'Add Party',
                       icon: Icons.add,
-                      onPressed: () => context.push('/parties/new'),
+                      onPressed: () => _open('/parties/new'),
                     ),
                   ],
                 ),
@@ -206,7 +213,7 @@ class _PartyListScreenState extends ConsumerState<PartyListScreen> {
                 _searchController.clear();
                 ref.read(partyListControllerProvider).setQuery('');
               }
-            : () => context.push('/parties/new'),
+            : () => _open('/parties/new'),
       );
     }
     return Column(
@@ -249,8 +256,8 @@ class _PartyListScreenState extends ConsumerState<PartyListScreen> {
                     SpeedyMasterRecordColumn(value: details.gstin, width: 154),
                   ],
                   isActive: party.isActive,
-                  onView: () => context.push('/parties/${party.id}'),
-                  onEdit: () => context.push('/parties/${party.id}/edit'),
+                  onView: () => _open('/parties/${party.id}'),
+                  onEdit: () => _open('/parties/${party.id}/edit'),
                   onToggleActive: () => _changeActiveState(party),
                 );
               },

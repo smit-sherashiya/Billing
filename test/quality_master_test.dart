@@ -3,6 +3,7 @@ import 'package:dreamt_billing/core/models/active_status_filter.dart';
 import 'package:dreamt_billing/features/quality_master/data/drift_quality_repository.dart';
 import 'package:dreamt_billing/features/quality_master/domain/quality.dart';
 import 'package:dreamt_billing/features/quality_master/domain/quality_duplicate_detector.dart';
+import 'package:dreamt_billing/features/quality_master/domain/quality_repository.dart';
 import 'package:dreamt_billing/features/quality_master/domain/quality_validation_service.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -50,6 +51,7 @@ void main() {
   );
 
   test('add edit activate deactivate and search quality', () async {
+    await repository.ensureDefaultSeeded();
     final added = await repository.add(
       const QualityDetails(
         qualityName: 'Cotton Jacquard',
@@ -93,6 +95,45 @@ void main() {
     await repository.setActive(added.id, true);
     expect((await repository.getById(added.id))!.isActive, isTrue);
   });
+
+  test(
+    'last active Quality cannot be deactivated and no write is made',
+    () async {
+      await repository.ensureDefaultSeeded();
+      final only = (await repository.list()).single;
+      final auditBefore = await database.select(database.auditEvents).get();
+
+      await expectLater(
+        repository.setActive(only.id, false),
+        throwsA(isA<LastActiveQualityException>()),
+      );
+
+      final unchanged = (await repository.getById(only.id))!;
+      expect(unchanged.isActive, isTrue);
+      expect(unchanged.updatedAt, only.updatedAt);
+      expect(await database.select(database.auditEvents).get(), auditBefore);
+    },
+  );
+
+  test(
+    'deactivation remains allowed when another active Quality exists',
+    () async {
+      await repository.ensureDefaultSeeded();
+      final additional = await repository.add(
+        const QualityDetails(
+          qualityName: 'Second Active Quality',
+          hsnSac: '5407',
+          unit: 'MTR',
+          gstRateBasisPoints: 500,
+        ),
+      );
+
+      await repository.setActive(additional.id, false);
+
+      expect((await repository.getById(additional.id))!.isActive, isFalse);
+      expect(await repository.list(), hasLength(1));
+    },
+  );
 
   test('duplicate quality warning is testable outside UI', () async {
     final existing = await repository.add(

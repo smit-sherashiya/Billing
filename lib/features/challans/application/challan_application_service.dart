@@ -79,13 +79,21 @@ class ChallanApplicationService {
 
   Future<ChallanSaveOutcome> cancel(int id, {String? reason}) async {
     final challan = await _repository.cancel(id, reason: reason);
-    final linkedOutcome = await _linkedBillUpdateHook
-        .regenerateAfterCancellation(challan);
+    Object? linkedPdfError;
+    try {
+      final linkedOutcome = await _linkedBillUpdateHook
+          .regenerateAfterCancellation(challan);
+      linkedPdfError = linkedOutcome.pdfError;
+    } on Object catch (error) {
+      // Cancellation is already committed. Treat any subsequent linked-PDF
+      // work as retryable output failure rather than a failed cancellation.
+      linkedPdfError = error;
+    }
     final outcome = await _generateWithoutLosing(challan);
     return ChallanSaveOutcome(
       challan: outcome.challan,
       pdfError: outcome.pdfError,
-      linkedBillPdfError: linkedOutcome.pdfError,
+      linkedBillPdfError: linkedPdfError,
       latestPdfPath: outcome.latestPdfPath,
     );
   }

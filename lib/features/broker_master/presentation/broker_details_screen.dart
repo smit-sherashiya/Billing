@@ -32,6 +32,11 @@ class _BrokerDetailsScreenState extends ConsumerState<BrokerDetailsScreen> {
     _broker = ref.read(brokerRepositoryProvider).getById(widget.brokerId);
   }
 
+  Future<void> _edit(Broker broker) async {
+    await context.push<Object?>('/brokers/${broker.id}/edit');
+    if (mounted) setState(_reload);
+  }
+
   Future<void> _toggleActive(Broker broker) async {
     if (broker.isActive) {
       final confirmed = await showDialog<bool>(
@@ -100,7 +105,7 @@ class _BrokerDetailsScreenState extends ConsumerState<BrokerDetailsScreen> {
                   key: const Key('edit-broker-action'),
                   label: 'Edit Broker',
                   icon: Icons.edit_outlined,
-                  onPressed: () => context.push('/brokers/${broker.id}/edit'),
+                  onPressed: () => _edit(broker),
                 ),
               ],
             ),

@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -122,15 +120,26 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
   }
 
   Future<void> _resolveExistingPdf(Bill bill) async {
-    final canonical = await ref
+    final verification = await _verifyCurrentPdf(bill);
+    _latestPdfPath = verification.filePath;
+    _pdfFailed = !verification.isUsable;
+  }
+
+  Future<PdfIntegrityResult> _verifyCurrentPdf(Bill bill) async {
+    final record = await ref
+        .read(billRepositoryProvider)
+        .getCurrentPdf(bill.id);
+    return ref
         .read(documentPdfStorageServiceProvider)
-        .latestFilePath(
+        .verifyCurrentPdf(
           kind: PdfDocumentKind.bill,
           financialYear: bill.financialYear,
           documentNumber: bill.documentNumber,
+          currentRevision: bill.currentRevision,
+          storedRevision: record?.revisionNumber,
+          storedFilePath: record?.filePath,
+          storedContentSha256: record?.contentSha256,
         );
-    _latestPdfPath = canonical;
-    _pdfFailed = bill.currentPdfPath == null || !File(canonical).existsSync();
   }
 
   BillDraft? _draft() {
@@ -242,22 +251,14 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
           ? await service.saveEdit(bill.id, _draft()!)
           : await service.finalise(bill.id, _draft()!);
       if (!mounted) return false;
-      final latestPath =
-          outcome.latestPdfPath ??
-          await ref
-              .read(documentPdfStorageServiceProvider)
-              .latestFilePath(
-                kind: PdfDocumentKind.bill,
-                financialYear: outcome.bill.financialYear,
-                documentNumber: outcome.bill.documentNumber,
-              );
+      final verification = await _verifyCurrentPdf(outcome.bill);
       if (!mounted) return false;
       setState(() {
         _bill = outcome.bill;
         _dirty = false;
         _editing = false;
-        _pdfFailed = outcome.pdfError != null;
-        _latestPdfPath = latestPath;
+        _pdfFailed = outcome.pdfError != null || !verification.isUsable;
+        _latestPdfPath = verification.filePath;
       });
       _showPdfError(outcome.pdfError);
       return true;
@@ -299,20 +300,12 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
           .read(billApplicationServiceProvider)
           .regeneratePdf(bill.id);
       if (!mounted) return false;
-      final latestPath =
-          outcome.latestPdfPath ??
-          await ref
-              .read(documentPdfStorageServiceProvider)
-              .latestFilePath(
-                kind: PdfDocumentKind.bill,
-                financialYear: outcome.bill.financialYear,
-                documentNumber: outcome.bill.documentNumber,
-              );
+      final verification = await _verifyCurrentPdf(outcome.bill);
       if (!mounted) return false;
       setState(() {
         _bill = outcome.bill;
-        _pdfFailed = outcome.pdfError != null;
-        _latestPdfPath = latestPath;
+        _pdfFailed = outcome.pdfError != null || !verification.isUsable;
+        _latestPdfPath = verification.filePath;
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -323,7 +316,7 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
           ),
         ),
       );
-      return outcome.pdfGenerated;
+      return outcome.pdfGenerated && verification.isUsable;
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -333,19 +326,24 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
     final bill = _bill;
     final path = _latestPdfPath;
     if (!_canPrint || bill == null || path == null) return;
-    if (!File(path).existsSync()) {
+    final verification = await _verifyCurrentPdf(bill);
+    if (!verification.isUsable || verification.filePath == null) {
       if (!mounted) return;
       setState(() => _pdfFailed = true);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('PDF missing. Use Retry PDF before printing.'),
+          content: Text(
+            'PDF unavailable or stale. Use Retry PDF before printing.',
+          ),
         ),
       );
       return;
     }
     setState(() => _printing = true);
     try {
-      await ref.read(billPrintServiceProvider).printPdf(bill, path);
+      await ref
+          .read(billPrintServiceProvider)
+          .printPdf(bill, verification.filePath!);
     } on Object catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -358,17 +356,33 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
   }
 
   Future<void> _openPdf() async {
+    final bill = _bill;
     final path = _latestPdfPath;
-    if (_pdfFailed || path == null || !File(path).existsSync()) {
+    if (_pdfFailed || bill == null || path == null) {
       if (!mounted) return;
       setState(() => _pdfFailed = true);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('PDF missing. Use Retry PDF.')),
+        const SnackBar(
+          content: Text('PDF unavailable or stale. Use Retry PDF.'),
+        ),
+      );
+      return;
+    }
+    final verification = await _verifyCurrentPdf(bill);
+    if (!verification.isUsable || verification.filePath == null) {
+      if (!mounted) return;
+      setState(() => _pdfFailed = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('PDF unavailable or stale. Use Retry PDF.'),
+        ),
       );
       return;
     }
     try {
-      await ref.read(documentPdfStorageServiceProvider).openPdf(path);
+      await ref
+          .read(documentPdfStorageServiceProvider)
+          .openPdf(verification.filePath!);
     } on Object catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

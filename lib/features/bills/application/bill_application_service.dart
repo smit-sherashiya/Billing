@@ -4,7 +4,28 @@ import '../domain/bill_pdf_service.dart';
 import '../domain/bill_repository.dart';
 
 typedef LinkedTransactionCanceller =
-    Future<void> Function(int challanId, {String? reason});
+    Future<LinkedCancellationOutcome> Function(int challanId, {String? reason});
+
+class LinkedCancellationOutcome {
+  const LinkedCancellationOutcome({this.pdfError, this.linkedBillPdfError});
+
+  final Object? pdfError;
+  final Object? linkedBillPdfError;
+}
+
+class BillCancellationOutcome {
+  const BillCancellationOutcome({
+    required this.bill,
+    this.challanPdfError,
+    this.billPdfError,
+  });
+
+  final Bill bill;
+  final Object? challanPdfError;
+  final Object? billPdfError;
+
+  bool get pdfGenerated => challanPdfError == null && billPdfError == null;
+}
 
 class BillSaveOutcome {
   const BillSaveOutcome({
@@ -61,15 +82,24 @@ class BillApplicationService {
     return _generateWithoutLosing(bill);
   }
 
-  Future<Bill> cancel(int id, {String? reason}) async {
+  Future<BillCancellationOutcome> cancel(int id, {String? reason}) async {
     final existing = await _repository.getById(id);
     if (existing == null) throw StateError('Bill $id was not found.');
     final cancelLinkedTransaction = _cancelLinkedTransaction;
     if (cancelLinkedTransaction == null) {
-      return _repository.cancel(id, reason: reason);
+      return BillCancellationOutcome(
+        bill: await _repository.cancel(id, reason: reason),
+      );
     }
-    await cancelLinkedTransaction(existing.challanId, reason: reason);
-    return (await _repository.getById(id))!;
+    final linkedOutcome = await cancelLinkedTransaction(
+      existing.challanId,
+      reason: reason,
+    );
+    return BillCancellationOutcome(
+      bill: (await _repository.getById(id))!,
+      challanPdfError: linkedOutcome.pdfError,
+      billPdfError: linkedOutcome.linkedBillPdfError,
+    );
   }
 
   Future<BillSaveOutcome> _generateWithoutLosing(Bill bill) async {

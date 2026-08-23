@@ -16,9 +16,6 @@ class _HistorySessionState {
   String query = '';
   String? financialYear;
   DocumentTransactionStatus? status;
-  List<String>? years;
-  List<DocumentTransaction>? records;
-  String? recordsKey;
 }
 
 class HistoryScreen extends ConsumerStatefulWidget {
@@ -65,15 +62,9 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       ..query = initialQuery
       ..financialYear = _financialYear
       ..status = _status;
-    _years = _session.years == null
-        ? ref
-              .read(documentTransactionRepositoryProvider)
-              .listFinancialYears()
-              .then((years) {
-                _session.years = years;
-                return years;
-              })
-        : Future.value(_session.years!);
+    _years = ref
+        .read(documentTransactionRepositoryProvider)
+        .listFinancialYears();
     _reload();
   }
 
@@ -84,27 +75,14 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     super.dispose();
   }
 
-  void _reload({bool force = false}) {
-    final key =
-        '${_search.text.trim()}|${_financialYear ?? ''}|'
-        '${_status?.name ?? ''}';
-    if (!force && _session.recordsKey == key && _session.records != null) {
-      _records = Future.value(_session.records);
-      return;
-    }
+  void _reload() {
     _records = ref
         .read(documentTransactionRepositoryProvider)
         .listHistory(
           query: _search.text,
           financialYear: _financialYear,
           status: _status,
-        )
-        .then((records) {
-          _session
-            ..recordsKey = key
-            ..records = records;
-          return records;
-        });
+        );
   }
 
   void _scheduleReload() {
@@ -112,7 +90,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     _debounce = Timer(const Duration(milliseconds: 250), () {
       if (mounted) {
         _session.query = _search.text;
-        setState(() => _reload(force: true));
+        setState(_reload);
       }
     });
   }
@@ -127,7 +105,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         ..query = ''
         ..financialYear = null
         ..status = null;
-      _reload(force: true);
+      _reload();
     });
   }
 
@@ -198,7 +176,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               onChanged: (value) => setState(() {
                 _financialYear = value;
                 _session.financialYear = value;
-                _reload(force: true);
+                _reload();
               }),
             ),
           ),
@@ -218,7 +196,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             onChanged: (value) => setState(() {
               _status = value;
               _session.status = value;
-              _reload(force: true);
+              _reload();
             }),
           ),
         );

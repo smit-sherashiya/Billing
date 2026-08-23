@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:dreamt_billing/core/database/app_database.dart';
 import 'package:dreamt_billing/core/services/document_pdf_storage_service.dart';
 import 'package:dreamt_billing/features/settings/data/drift_pdf_folder_repository.dart';
@@ -207,4 +208,166 @@ void main() {
       '${Platform.pathSeparator}Bill_7.pdf',
     );
   });
+
+  test('valid current PDF passes integrity verification', () async {
+    final service = DocumentPdfStorageService(repository);
+    final bytes = Uint8List.fromList([1, 2, 3, 4]);
+    final stored = await service.save(
+      kind: PdfDocumentKind.bill,
+      financialYear: '2026-27',
+      documentNumber: 11,
+      revisionNumber: 2,
+      bytes: bytes,
+    );
+
+    final result = await service.verifyCurrentPdf(
+      kind: PdfDocumentKind.bill,
+      financialYear: '2026-27',
+      documentNumber: 11,
+      currentRevision: 2,
+      storedRevision: 2,
+      storedFilePath: stored.currentFilePath,
+      storedContentSha256: sha256.convert(bytes).toString(),
+    );
+
+    expect(result.isUsable, isTrue);
+    expect(result.filePath, stored.currentFilePath);
+  });
+
+  test('missing current PDF fails integrity verification', () async {
+    final service = DocumentPdfStorageService(repository);
+    final canonical = await service.latestFilePath(
+      kind: PdfDocumentKind.challan,
+      financialYear: '2026-27',
+      documentNumber: 12,
+    );
+
+    final result = await service.verifyCurrentPdf(
+      kind: PdfDocumentKind.challan,
+      financialYear: '2026-27',
+      documentNumber: 12,
+      currentRevision: 1,
+      storedRevision: 1,
+      storedFilePath: canonical,
+      storedContentSha256: sha256.convert([1]).toString(),
+    );
+
+    expect(result.failure, PdfIntegrityFailure.missingFile);
+  });
+
+  test('modified PDF fails integrity verification', () async {
+    final service = DocumentPdfStorageService(repository);
+    final original = Uint8List.fromList([5, 6, 7]);
+    final stored = await service.save(
+      kind: PdfDocumentKind.bill,
+      financialYear: '2026-27',
+      documentNumber: 13,
+      revisionNumber: 1,
+      bytes: original,
+    );
+    await File(stored.currentFilePath).writeAsBytes([9, 9, 9], flush: true);
+
+    final result = await service.verifyCurrentPdf(
+      kind: PdfDocumentKind.bill,
+      financialYear: '2026-27',
+      documentNumber: 13,
+      currentRevision: 1,
+      storedRevision: 1,
+      storedFilePath: stored.currentFilePath,
+      storedContentSha256: sha256.convert(original).toString(),
+    );
+
+    expect(result.failure, PdfIntegrityFailure.hashMismatch);
+  });
+
+  test('PDF outside the canonical path or root fails verification', () async {
+    final service = DocumentPdfStorageService(repository);
+    final outside = File(
+      '${temporary.path}${Platform.pathSeparator}outside.pdf',
+    );
+    final bytes = Uint8List.fromList([7, 8, 9]);
+    await outside.writeAsBytes(bytes, flush: true);
+
+    final result = await service.verifyCurrentPdf(
+      kind: PdfDocumentKind.challan,
+      financialYear: '2026-27',
+      documentNumber: 14,
+      currentRevision: 1,
+      storedRevision: 1,
+      storedFilePath: outside.path,
+      storedContentSha256: sha256.convert(bytes).toString(),
+    );
+
+    expect(result.failure, PdfIntegrityFailure.wrongPath);
+  });
+
+  test('old-revision PDF cannot masquerade as current', () async {
+    final service = DocumentPdfStorageService(repository);
+    final bytes = Uint8List.fromList([10, 11]);
+    final stored = await service.save(
+      kind: PdfDocumentKind.bill,
+      financialYear: '2026-27',
+      documentNumber: 15,
+      revisionNumber: 1,
+      bytes: bytes,
+    );
+
+    final result = await service.verifyCurrentPdf(
+      kind: PdfDocumentKind.bill,
+      financialYear: '2026-27',
+      documentNumber: 15,
+      currentRevision: 2,
+      storedRevision: 1,
+      storedFilePath: stored.currentFilePath,
+      storedContentSha256: sha256.convert(bytes).toString(),
+    );
+
+    expect(result.failure, PdfIntegrityFailure.wrongRevision);
+  });
+
+  test(
+    'regenerated valid PDF becomes usable after integrity failure',
+    () async {
+      final service = DocumentPdfStorageService(repository);
+      final firstBytes = Uint8List.fromList([1, 1]);
+      final first = await service.save(
+        kind: PdfDocumentKind.challan,
+        financialYear: '2026-27',
+        documentNumber: 16,
+        revisionNumber: 1,
+        bytes: firstBytes,
+      );
+      await File(first.currentFilePath).writeAsBytes([2, 2], flush: true);
+      final failed = await service.verifyCurrentPdf(
+        kind: PdfDocumentKind.challan,
+        financialYear: '2026-27',
+        documentNumber: 16,
+        currentRevision: 1,
+        storedRevision: 1,
+        storedFilePath: first.currentFilePath,
+        storedContentSha256: sha256.convert(firstBytes).toString(),
+      );
+      expect(failed.isUsable, isFalse);
+
+      final regeneratedBytes = Uint8List.fromList([3, 3, 3]);
+      final regenerated = await service.save(
+        kind: PdfDocumentKind.challan,
+        financialYear: '2026-27',
+        documentNumber: 16,
+        revisionNumber: 1,
+        bytes: regeneratedBytes,
+      );
+      final usable = await service.verifyCurrentPdf(
+        kind: PdfDocumentKind.challan,
+        financialYear: '2026-27',
+        documentNumber: 16,
+        currentRevision: 1,
+        storedRevision: 1,
+        storedFilePath: regenerated.currentFilePath,
+        storedContentSha256: sha256.convert(regeneratedBytes).toString(),
+      );
+
+      expect(usable.isUsable, isTrue);
+    },
+  );
 }
