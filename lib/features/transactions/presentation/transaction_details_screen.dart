@@ -86,7 +86,7 @@ class TransactionDetailsScreen extends ConsumerWidget {
                               transaction.challan.status ==
                                   ChallanStatus.cancelled
                               ? null
-                              : () => context.push(
+                              : () => context.pushReplacement(
                                   bill == null
                                       ? '/challans/$challanId/bill'
                                       : bill.status == BillStatus.draft

@@ -13,6 +13,7 @@ import 'package:dreamt_billing/features/business_profile/domain/business_profile
 import 'package:dreamt_billing/features/challans/domain/challan.dart';
 import 'package:dreamt_billing/features/challans/domain/challan_pdf_service.dart';
 import 'package:dreamt_billing/features/challans/domain/challan_repository.dart';
+import 'package:dreamt_billing/features/transactions/presentation/transaction_row.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -377,13 +378,19 @@ void main() {
   );
 
   testWidgets(
-    'Bill Done, Finalise, Print and Edit follow the fixed action states',
+    'Create Bill finalises into Bill Details without jumping to Transactions',
     (tester) async {
       final harness = (await tester.runAsync(_Harness.create))!;
       addTearDown(harness.dispose);
       final challan = await harness.saveChallan();
-      harness.router.go('/challans/${challan.id}/bill');
+      harness.router.go('/challans/${challan.id}');
       await harness.pump(tester);
+
+      await tester.tap(find.byKey(const Key('challan-linked-bill-action')));
+      await _pumpUntil(
+        tester,
+        find.widgetWithText(TextField, 'Rate per metre'),
+      );
 
       expect(find.text('Done'), findsOneWidget);
       expect(find.text('Finalise Bill'), findsOneWidget);
@@ -396,12 +403,16 @@ void main() {
       expect(find.text('Edit'), findsOneWidget);
 
       await _pressShortcut(tester, LogicalKeyboardKey.keyS);
-      await _pumpUntil(tester, find.text('Saved'));
+      await _pumpUntil(tester, find.text('Bill revision timeline'));
       final bill = await harness.bills.getByChallanId(challan.id);
       expect(bill!.status, BillStatus.finalised);
-      expect(find.text('Saved'), findsWidgets);
-      expect(_iconEnabled(tester), isTrue);
-      expect(find.text('Open Folder'), findsOneWidget);
+      expect(
+        harness.router.routeInformationProvider.value.uri.path,
+        '/bills/${bill.id}',
+      );
+      expect(find.text('Bill ${bill.documentNumber}'), findsWidgets);
+      expect(find.text('Open PDF'), findsOneWidget);
+      expect(find.text('Print'), findsOneWidget);
       expect(
         File(
           '${harness.root.path}${Platform.pathSeparator}2026-27'
@@ -411,14 +422,116 @@ void main() {
         isTrue,
       );
 
-      await _pressShortcut(tester, LogicalKeyboardKey.keyP);
+      await tester.tap(find.text('Print'));
       await tester.pump(const Duration(milliseconds: 100));
       expect(harness.billPrint.calls, 1);
-      await tester.ensureVisible(find.text('Edit'));
+      expect(
+        harness.router.routeInformationProvider.value.uri.path,
+        '/bills/${bill.id}',
+      );
+    },
+  );
+
+  testWidgets('editing a Bill saves back into Bill Details', (tester) async {
+    final harness = (await tester.runAsync(_Harness.create))!;
+    addTearDown(harness.dispose);
+    final challan = await harness.saveChallan();
+    final bill = await harness.saveBill(challan);
+    harness.router.go('/bills/${bill.id}');
+    await harness.pump(tester);
+
+    await tester.tap(find.text('Edit Bill'));
+    await _pumpUntil(tester, find.byKey(const Key('document-edit-action')));
+    await tester.tap(find.byKey(const Key('document-edit-action')));
+    await tester.pump();
+    await tester.enterText(
+      find.byKey(const Key('bill-remark-field')),
+      'Navigation regression revision',
+    );
+    await tester.tap(find.byKey(const Key('document-done-action')));
+    await tester.pump();
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('document-save-action')),
+        matching: find.text('Save'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Save Changes'));
+    await _pumpUntil(tester, find.text('Bill revision timeline'));
+
+    expect(
+      harness.router.routeInformationProvider.value.uri.path,
+      '/bills/${bill.id}',
+    );
+    final revised = (await harness.bills.getById(bill.id))!;
+    expect(revised.currentRevision, bill.currentRevision + 1);
+    expect(revised.remark, 'Navigation regression revision');
+  });
+
+  testWidgets('Bill PDF actions remain on Bill Details', (tester) async {
+    final harness = (await tester.runAsync(_Harness.create))!;
+    addTearDown(harness.dispose);
+    final challan = await harness.saveChallan();
+    final bill = await harness.saveBill(challan);
+    final detailsPath = '/bills/${bill.id}';
+    harness.router.go(detailsPath);
+    await harness.pump(tester);
+
+    await tester.tap(find.text('Open PDF'));
+    await _pumpUntilCondition(
+      tester,
+      () => harness.pdfStorage.openedPdfPaths.isNotEmpty,
+    );
+    expect(harness.pdfStorage.openedPdfPaths, hasLength(1));
+    expect(harness.router.routeInformationProvider.value.uri.path, detailsPath);
+
+    await tester.tap(find.text('Print'));
+    await tester.pump();
+    expect(harness.billPrint.calls, 1);
+    expect(harness.router.routeInformationProvider.value.uri.path, detailsPath);
+
+    final pdfCalls = harness.billPdf.attemptedRevisions.length;
+    await tester.tap(find.text('Regenerate PDF'));
+    await _pumpUntil(tester, find.text('Bill PDF regenerated.'));
+    expect(harness.billPdf.attemptedRevisions, hasLength(pdfCalls + 1));
+    expect(harness.router.routeInformationProvider.value.uri.path, detailsPath);
+    await _pumpUntil(tester, find.text('Bill revision timeline'));
+  });
+
+  testWidgets(
+    'Billed transaction opens Bill Details and Back returns to Transactions',
+    (tester) async {
+      final harness = (await tester.runAsync(_Harness.create))!;
+      addTearDown(harness.dispose);
+      final challan = await harness.saveChallan();
+      final bill = await harness.saveBill(challan);
+      harness.router.go('/transactions');
+      await harness.pump(tester);
+
+      await _pumpUntil(
+        tester,
+        find.byKey(ValueKey('transaction-${challan.id}')),
+      );
+      expect(find.text('Billed'), findsOneWidget);
+      expect(find.text('BILL ${bill.documentNumber}'), findsOneWidget);
+      tester
+          .widget<TransactionRow>(
+            find.byKey(ValueKey('transaction-${challan.id}')),
+          )
+          .onTap!();
+      await _pumpUntil(tester, find.text('Bill revision timeline'));
+      expect(find.text('Bill ${bill.documentNumber}'), findsWidgets);
+      expect(harness.router.canPop(), isTrue);
+
+      await tester.tap(find.byKey(const Key('workflow-back-action')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Edit'));
-      await tester.pump();
-      expect(_iconEnabled(tester), isFalse);
+      expect(
+        harness.router.routeInformationProvider.value.uri.path,
+        '/transactions',
+      );
+      expect(find.byKey(ValueKey('transaction-${challan.id}')), findsOneWidget);
+      expect(find.text('Bill revision timeline'), findsNothing);
     },
   );
 
@@ -857,6 +970,18 @@ Future<void> _pumpUntil(
   fail('Timed out waiting for the expected widget.');
 }
 
+Future<void> _pumpUntilCondition(
+  WidgetTester tester,
+  bool Function() condition, {
+  int attempts = 80,
+}) async {
+  for (var attempt = 0; attempt < attempts; attempt++) {
+    await tester.pump(const Duration(milliseconds: 100));
+    if (condition()) return;
+  }
+  fail('Timed out waiting for the expected condition.');
+}
+
 class _Harness {
   _Harness._({
     required this.database,
@@ -869,6 +994,7 @@ class _Harness {
     required this.billPdf,
     required this.challanPrint,
     required this.billPrint,
+    required this.pdfStorage,
   });
 
   final AppDatabase database;
@@ -881,6 +1007,7 @@ class _Harness {
   final _ObservedBillPdfService billPdf;
   final _RecordingChallanPrintService challanPrint;
   final _RecordingBillPrintService billPrint;
+  final _RecordingDocumentPdfStorageService pdfStorage;
 
   ChallanRepository get challans => container.read(challanRepositoryProvider);
   BillRepository get bills => container.read(billRepositoryProvider);
@@ -911,13 +1038,14 @@ class _Harness {
       failFirst: failFirstChallanPdf,
     );
     final billPdf = _ObservedBillPdfService(root);
+    final pdfFolder = FixedPdfFolderRepository(root.path);
+    final pdfStorage = _RecordingDocumentPdfStorageService(pdfFolder);
     container = ProviderContainer(
       overrides: [
         databaseProvider.overrideWithValue(database),
         appCoordinatorProvider.overrideWith((ref) => coordinator),
-        pdfFolderRepositoryProvider.overrideWithValue(
-          FixedPdfFolderRepository(root.path),
-        ),
+        pdfFolderRepositoryProvider.overrideWithValue(pdfFolder),
+        documentPdfStorageServiceProvider.overrideWithValue(pdfStorage),
         challanPdfServiceProvider.overrideWithValue(observedPdf),
         billPdfServiceProvider.overrideWithValue(billPdf),
         challanPrintServiceProvider.overrideWithValue(printChallan),
@@ -941,6 +1069,7 @@ class _Harness {
       billPdf: billPdf,
       challanPrint: printChallan,
       billPrint: printBill,
+      pdfStorage: pdfStorage,
     );
   }
 
@@ -1085,6 +1214,17 @@ class _ObservedBillPdfService implements BillPdfService {
       contentSha256: sha256.convert(bytes).toString(),
       bytes: bytes,
     );
+  }
+}
+
+class _RecordingDocumentPdfStorageService extends DocumentPdfStorageService {
+  _RecordingDocumentPdfStorageService(super.folderRepository);
+
+  final List<String> openedPdfPaths = [];
+
+  @override
+  Future<void> openPdf(String filePath) async {
+    openedPdfPaths.add(filePath);
   }
 }
 

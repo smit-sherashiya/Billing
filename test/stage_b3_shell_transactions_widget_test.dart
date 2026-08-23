@@ -146,8 +146,13 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('transaction-3')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Document 44'), findsWidgets);
+    expect(find.text('Bill 44'), findsWidgets);
+    expect(find.text('Bill revision timeline'), findsOneWidget);
     expect(find.byKey(const Key('workflow-back-action')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('workflow-back-action')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('transaction-3')), findsOneWidget);
   });
 
   testWidgets('shell element persists while primary modules change', (

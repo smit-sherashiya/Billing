@@ -355,9 +355,14 @@ class _YearlyTransactionsScreenState
                       }
                       return _TransactionList(
                         transactions: transactions,
-                        onOpen: (transaction) => context.push(
-                          '/transactions/${transaction.sourceId}',
-                        ),
+                        onOpen: (transaction) {
+                          final bill = transaction.bill;
+                          context.push(
+                            bill != null && !bill.isDraft
+                                ? '/bills/${bill.id}'
+                                : '/transactions/${transaction.sourceId}',
+                          );
+                        },
                       );
                     },
                   ),

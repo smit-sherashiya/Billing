@@ -212,7 +212,7 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
     });
   }
 
-  Future<bool> _save() async {
+  Future<bool> _save({bool navigateToDetails = true}) async {
     if (_saving) return false;
     if (_pdfFailed && !_dirty && _bill?.status == BillStatus.finalised) {
       return _retryPdf();
@@ -261,6 +261,9 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
         _latestPdfPath = verification.filePath;
       });
       _showPdfError(outcome.pdfError);
+      if (navigateToDetails && mounted) {
+        context.go('/bills/${outcome.bill.id}');
+      }
       return true;
     } on BillValidationException catch (error) {
       if (mounted) setState(() => _errors = error.errors);
@@ -428,7 +431,9 @@ class _BillEditorScreenState extends ConsumerState<BillEditorScreen> {
   Future<bool> _confirmNavigation() async {
     if (!_dirty) return true;
     final decision = await promptUnsavedChanges(context);
-    if (decision == UnsavedChangesDecision.save) return _save();
+    if (decision == UnsavedChangesDecision.save) {
+      return _save(navigateToDetails: false);
+    }
     if (decision == UnsavedChangesDecision.discard) {
       if (mounted) setState(() => _dirty = false);
       return true;
